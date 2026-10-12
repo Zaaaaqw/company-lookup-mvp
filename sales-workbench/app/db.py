@@ -147,16 +147,21 @@ def upsert_company(company: dict) -> int:
     now = _now()
     values = {}
     for field in COMPANY_FIELDS:
-        if field in company:
-            value = company[field]
+        incoming = company.get(field)
+        if field == "queried_at":
+            value = incoming or now
+        elif incoming:
+            value = incoming
         elif existing is not None:
-            value = existing[field]
+            value = (
+                json.loads(existing[field])
+                if field in COMPANY_JSON_FIELDS
+                else existing[field]
+            )
         elif field == "former_names":
             value = []
         elif field in {"risk_summary", "extra_data"}:
             value = {}
-        elif field == "queried_at":
-            value = now
         else:
             value = ""
         values[field] = json.dumps(value, ensure_ascii=False) if field in COMPANY_JSON_FIELDS else value

@@ -74,6 +74,31 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(get_company(first)["status"], "在营")
 
+    def test_partial_refresh_preserves_existing_nonempty_fields(self):
+        company_id = upsert_company(
+            {
+                "name": "示例公司",
+                "credit_code": "TEST001",
+                "status": "存续",
+                "former_names": ["旧示例公司"],
+                "risk_summary": {"经营风险": 2},
+            }
+        )
+
+        upsert_company(
+            {
+                "name": "示例公司",
+                "credit_code": "TEST001",
+                "status": "",
+                "former_names": [],
+            }
+        )
+        company = get_company(company_id)
+
+        self.assertEqual(company["status"], "存续")
+        self.assertEqual(company["former_names"], ["旧示例公司"])
+        self.assertEqual(company["risk_summary"], {"经营风险": 2})
+
     def test_find_company_by_name_uses_normalized_name(self):
         company_id = upsert_company({"name": "示例科技（上海）有限公司"})
 

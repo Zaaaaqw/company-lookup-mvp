@@ -104,7 +104,8 @@ def parse_search_results(html: str) -> list:
     seen = set()
     for link in root.descendants({"a"}):
         href = link.attrs.get("href", "")
-        if not re.fullmatch(r"/company/[^/]+", urlparse(href).path) or href in seen:
+        path = urlparse(href).path
+        if not re.fullmatch(r"/company/[^/]+", path) or path in seen:
             continue
         name = link.text()
         if not name:
@@ -117,10 +118,10 @@ def parse_search_results(html: str) -> list:
                 "legal_representative": fields.get("法定代表人", fields.get("法人", "")),
                 "region": fields.get("所在地区", fields.get("地区", "")),
                 "credit_code": fields.get("统一社会信用代码", ""),
-                "url": href,
+                "url": path,
             }
         )
-        seen.add(href)
+        seen.add(path)
     return candidates
 
 

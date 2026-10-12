@@ -45,7 +45,7 @@ class SearchParserTest(unittest.TestCase):
         self.assertEqual([item["credit_code"] for item in candidates], ["TEST001", "TEST002"])
         self.assertEqual(candidates[0]["name"], "示例科技（上海）有限公司")
         self.assertEqual(candidates[1]["region"], "江苏省苏州市")
-        self.assertEqual(candidates[1]["url"], "https://www.example.invalid/company/beta")
+        self.assertEqual(candidates[1]["url"], "/company/beta")
 
     def test_related_detail_links_are_not_company_candidates(self):
         html = """
