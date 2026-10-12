@@ -52,7 +52,12 @@ class QueryService:
         self._queue.put(("search", query_id, None))
 
     def open_login(self) -> None:
-        self.provider.open_login()
+        done = threading.Event()
+        errors = []
+        self._queue.put(("login", done, errors))
+        done.wait()
+        if errors:
+            raise errors[0]
 
     def shutdown(self) -> None:
         if self._stopping.is_set():
@@ -60,35 +65,45 @@ class QueryService:
         self._stopping.set()
         self._queue.put(None)
         self._thread.join(timeout=2)
-        self.provider.close()
 
     def _worker(self) -> None:
-        while not self._stopping.is_set():
-            task = self._queue.get()
-            if task is None:
-                return
-            operation, query_id, candidate = task
-            with self.app.app_context():
-                try:
-                    if operation == "search":
-                        self._search(query_id)
-                    else:
-                        self._details(query_id, candidate)
-                except ProviderNeedsLogin as error:
-                    self._set_error(query_id, "needs_login", "login_required", str(error))
-                except ProviderNoMatch as error:
-                    self._set_error(query_id, "no_match", "no_match", str(error))
-                except ProviderTimeout as error:
-                    self._set_error(query_id, "failed", "timeout", str(error))
-                except PageChangedError:
-                    self._set_error(
-                        query_id,
-                        "failed",
-                        "page_changed",
-                        "页面结构发生变化，请更新解析规则",
-                    )
-                except Exception:
-                    self._set_error(query_id, "failed", "query_failed", "查询失败，请稍后重试")
+        try:
+            while not self._stopping.is_set():
+                task = self._queue.get()
+                if task is None:
+                    return
+                operation, query_id, candidate = task
+                if operation == "login":
+                    try:
+                        self.provider.open_login()
+                    except Exception as error:
+                        candidate.append(error)
+                    finally:
+                        query_id.set()
+                    continue
+                with self.app.app_context():
+                    try:
+                        if operation == "search":
+                            self._search(query_id)
+                        else:
+                            self._details(query_id, candidate)
+                    except ProviderNeedsLogin as error:
+                        self._set_error(query_id, "needs_login", "login_required", str(error))
+                    except ProviderNoMatch as error:
+                        self._set_error(query_id, "no_match", "no_match", str(error))
+                    except ProviderTimeout as error:
+                        self._set_error(query_id, "failed", "timeout", str(error))
+                    except PageChangedError:
+                        self._set_error(
+                            query_id,
+                            "failed",
+                            "page_changed",
+                            "页面结构发生变化，请更新解析规则",
+                        )
+                    except Exception:
+                        self._set_error(query_id, "failed", "query_failed", "查询失败，请稍后重试")
+        finally:
+            self.provider.close()
 
     def _search(self, query_id: int) -> None:
         job = get_query(query_id)

@@ -47,6 +47,19 @@ class SearchParserTest(unittest.TestCase):
         self.assertEqual(candidates[1]["region"], "江苏省苏州市")
         self.assertEqual(candidates[1]["url"], "https://www.example.invalid/company/beta")
 
+    def test_related_detail_links_are_not_company_candidates(self):
+        html = """
+        <main>
+          <a href="/company/one">单一示例有限公司</a>
+          <a href="/detail/company/qx-risk/one">10 条自身风险</a>
+          <a href="/detail/company/brand/one">示例品牌</a>
+        </main>
+        """
+
+        candidates = parse_search_results(html)
+
+        self.assertEqual([item["url"] for item in candidates], ["/company/one"])
+
 
 class DetailParserTest(unittest.TestCase):
     def test_complete_detail_returns_company_fields(self):
@@ -76,6 +89,19 @@ class DetailParserTest(unittest.TestCase):
         self.assertEqual(company["former_names"], [])
         self.assertEqual(company["risk_summary"], {})
         self.assertEqual(company["extra_data"], {})
+
+    def test_all_label_value_pairs_in_a_table_row_are_parsed(self):
+        html = """
+        <main><h1>示例有限公司</h1><table><tr>
+          <td>经营状态</td><td>存续</td>
+          <td>成立日期</td><td>2020-01-02</td>
+        </tr></table></main>
+        """
+
+        company = parse_company_detail(html, "https://example.invalid/company/1")
+
+        self.assertEqual(company["status"], "存续")
+        self.assertEqual(company["established_at"], "2020-01-02")
 
     def test_changed_detail_page_raises_page_changed(self):
         with self.assertRaises(PageChangedError):

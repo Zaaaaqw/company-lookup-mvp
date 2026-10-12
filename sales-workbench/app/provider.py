@@ -24,7 +24,6 @@ class ProviderTimeout(RuntimeError):
 class EnterpriseProvider:
     HOME_URL = "https://www.qixin.com/"
     LOGIN_URL = "https://www.qixin.com/auth/login"
-    SEARCH_PLACEHOLDER = "请输入企业名、人名、产品名等关键词"
 
     def __init__(self, profile_dir: Path, diagnostics_dir: Path, headless: bool = True):
         self.profile_dir = Path(profile_dir)
@@ -67,21 +66,34 @@ class EnterpriseProvider:
 
     def search(self, query: str) -> list:
         page = self._new_page()
+        stage = "打开首页"
         try:
-            page.goto(self.HOME_URL, wait_until="domcontentloaded", timeout=30000)
+            page.goto(self.HOME_URL, wait_until="commit", timeout=30000)
+            stage = "检查登录状态"
             self._check_auth(page)
-            search = page.get_by_placeholder(self.SEARCH_PLACEHOLDER).first
+            stage = "等待搜索框"
+            search = page.locator('input[placeholder*="企业名称"]:visible').first
+            search.wait_for(state="visible", timeout=30000)
             search.fill(query)
-            search.press("Enter")
-            page.wait_for_load_state("domcontentloaded", timeout=30000)
-            page.wait_for_timeout(1000)
+            page.wait_for_timeout(500)
+            stage = "提交搜索"
+            search.locator("xpath=..").locator(".search-btn").click()
+            stage = "等待结果页"
+            page.wait_for_url("**/search?**", wait_until="commit", timeout=30000)
+            page.locator('a[href*="/company/"]:visible').first.wait_for(
+                state="visible", timeout=30000
+            )
             self._check_auth(page)
             candidates = parse_search_results(page.content())
             if not candidates:
                 raise ProviderNoMatch("未找到匹配企业")
             return candidates
         except PlaywrightTimeoutError as error:
-            raise ProviderTimeout("查询页面响应超时") from error
+            try:
+                self._save_diagnostic(page, "timeout")
+            except Exception:
+                pass
+            raise ProviderTimeout(f"查询页面响应超时（{stage}）") from error
         except (ProviderNeedsLogin, ProviderNoMatch):
             raise
         except Exception:
@@ -94,8 +106,10 @@ class EnterpriseProvider:
         page = self._new_page()
         source_url = urljoin(self.HOME_URL, url)
         try:
-            page.goto(source_url, wait_until="domcontentloaded", timeout=30000)
-            page.wait_for_timeout(500)
+            page.goto(source_url, wait_until="commit", timeout=30000)
+            page.locator('text=/^[0-9A-Z]{18}$/').first.wait_for(
+                state="visible", timeout=30000
+            )
             self._check_auth(page)
             return parse_company_detail(page.content(), page.url)
         except PlaywrightTimeoutError as error:

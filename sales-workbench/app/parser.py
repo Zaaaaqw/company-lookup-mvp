@@ -1,6 +1,7 @@
 import re
 from html.parser import HTMLParser
 from typing import Dict, Iterable, List, Optional, Union
+from urllib.parse import urlparse
 
 
 class PageChangedError(ValueError):
@@ -83,8 +84,8 @@ def _pairs(node: _Node) -> Dict[str, str]:
                 pairs[child.text().rstrip("：:")] = children[index + 1].text()
         if container.tag == "tr":
             cells = [child for child in children if child.tag in {"th", "td"}]
-            if len(cells) >= 2:
-                pairs[cells[0].text().rstrip("：:")] = cells[1].text()
+            for index in range(0, len(cells) - 1, 2):
+                pairs[cells[index].text().rstrip("：:")] = cells[index + 1].text()
     return pairs
 
 
@@ -101,7 +102,7 @@ def parse_search_results(html: str) -> list:
     seen = set()
     for link in root.descendants({"a"}):
         href = link.attrs.get("href", "")
-        if not re.search(r"/(?:company|name)/", href) or href in seen:
+        if not re.fullmatch(r"/company/[^/]+", urlparse(href).path) or href in seen:
             continue
         name = link.text()
         if not name:

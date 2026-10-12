@@ -1,4 +1,5 @@
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -35,8 +36,12 @@ class FakeProvider:
         self.search_calls = []
         self.detail_calls = []
         self.login_calls = 0
+        self.search_thread = None
+        self.login_thread = None
+        self.close_thread = None
 
     def search(self, query):
+        self.search_thread = threading.get_ident()
         self.search_calls.append(query)
         if self.search_error:
             raise self.search_error
@@ -49,10 +54,11 @@ class FakeProvider:
         return self.company
 
     def open_login(self):
+        self.login_thread = threading.get_ident()
         self.login_calls += 1
 
     def close(self):
-        pass
+        self.close_thread = threading.get_ident()
 
 
 class QueryServiceTest(unittest.TestCase):
@@ -185,10 +191,22 @@ class QueryServiceTest(unittest.TestCase):
 
         self.assertIsNotNone(job["company_id"])
 
-    def test_open_login_delegates_to_provider(self):
+    def test_open_login_uses_same_worker_thread_as_search(self):
+        query_id = self.service.enqueue("示例公司", force_refresh=True)
+        self.wait_for_status(query_id, "succeeded")
+
         self.service.open_login()
 
         self.assertEqual(self.provider.login_calls, 1)
+        self.assertEqual(self.provider.login_thread, self.provider.search_thread)
+
+    def test_shutdown_closes_provider_on_worker_thread(self):
+        query_id = self.service.enqueue("示例公司", force_refresh=True)
+        self.wait_for_status(query_id, "succeeded")
+
+        self.service.shutdown()
+
+        self.assertEqual(self.provider.close_thread, self.provider.search_thread)
 
 
 if __name__ == "__main__":
