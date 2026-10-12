@@ -103,6 +103,18 @@ class DetailParserTest(unittest.TestCase):
         self.assertEqual(company["status"], "存续")
         self.assertEqual(company["established_at"], "2020-01-02")
 
+    def test_first_basic_field_value_is_not_overwritten_by_later_tables(self):
+        html = """
+        <main><h1>示例有限公司</h1><table>
+          <tr><td>成立日期</td><td>2020-01-02</td></tr>
+          <tr><td>成立日期</td><td>疑似关联类型</td></tr>
+        </table></main>
+        """
+
+        company = parse_company_detail(html, "https://example.invalid/company/1")
+
+        self.assertEqual(company["established_at"], "2020-01-02")
+
     def test_changed_detail_page_raises_page_changed(self):
         with self.assertRaises(PageChangedError):
             parse_company_detail(

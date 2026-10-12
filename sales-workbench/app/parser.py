@@ -81,11 +81,13 @@ def _pairs(node: _Node) -> Dict[str, str]:
         children = _element_children(container)
         for index, child in enumerate(children[:-1]):
             if child.tag == "dt" and children[index + 1].tag == "dd":
-                pairs[child.text().rstrip("：:")] = children[index + 1].text()
+                pairs.setdefault(child.text().rstrip("：:"), children[index + 1].text())
         if container.tag == "tr":
             cells = [child for child in children if child.tag in {"th", "td"}]
             for index in range(0, len(cells) - 1, 2):
-                pairs[cells[index].text().rstrip("：:")] = cells[index + 1].text()
+                pairs.setdefault(
+                    cells[index].text().rstrip("：:"), cells[index + 1].text()
+                )
     return pairs
 
 
