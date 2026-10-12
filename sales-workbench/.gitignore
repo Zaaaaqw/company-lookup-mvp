@@ -1,0 +1,6 @@
+data/
+*.db
+browser-profile/
+diagnostics/
+__pycache__/
+.venv/
