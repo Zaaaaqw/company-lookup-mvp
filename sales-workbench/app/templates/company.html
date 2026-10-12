@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ company.name }} · 企业客户工作台</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+  <header class="topbar detail-topbar">
+    <div>
+      <a class="back-link" href="{{ url_for('web.index') }}">返回企业查询</a>
+      <h1>{{ company.name }}</h1>
+      <div class="tag-row">
+        <span class="status-pill success">{{ company.status or '状态待补充' }}</span>
+        {% if company.industry %}<span class="soft-tag">{{ company.industry }}</span>{% endif %}
+        {% if company.company_size %}<span class="soft-tag">{{ company.company_size }}</span>{% endif %}
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="secondary-button" href="{{ url_for('web.index') }}?query={{ company.name|urlencode }}">重新查询</a>
+      {% if company.source_url %}<a class="primary-button" href="{{ company.source_url }}" target="_blank" rel="noreferrer">打开来源页面</a>{% endif %}
+    </div>
+  </header>
+
+  <main class="page-shell detail-grid">
+    <section class="detail-section">
+      <h2>企业概览</h2>
+      <dl class="field-grid">
+        <div><dt>法定代表人</dt><dd>{{ company.legal_representative or '暂无数据' }}</dd></div>
+        <div><dt>注册资本</dt><dd>{{ company.registered_capital or '暂无数据' }}</dd></div>
+        <div><dt>成立日期</dt><dd>{{ company.established_at or '暂无数据' }}</dd></div>
+        <div><dt>企业规模</dt><dd>{{ company.company_size or '暂无数据' }}</dd></div>
+        <div class="wide"><dt>曾用名</dt><dd>{{ company.former_names|join('、') if company.former_names else '暂无数据' }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="detail-section">
+      <h2>工商信息</h2>
+      <dl class="field-grid">
+        <div><dt>统一社会信用代码</dt><dd>{{ company.credit_code or '暂无数据' }}</dd></div>
+        <div><dt>所属行业</dt><dd>{{ company.industry or '暂无数据' }}</dd></div>
+        <div class="wide"><dt>注册地址</dt><dd>{{ company.address or '暂无数据' }}</dd></div>
+        <div class="wide"><dt>经营范围</dt><dd>{{ company.business_scope or '暂无数据' }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="detail-section">
+      <h2>联系方式</h2>
+      <dl class="field-grid">
+        <div><dt>联系电话</dt><dd>{{ company.phone or '暂无数据' }}</dd></div>
+        <div><dt>电子邮箱</dt><dd>{{ company.email or '暂无数据' }}</dd></div>
+        <div class="wide"><dt>官网</dt><dd>{{ company.website or '暂无数据' }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="detail-section">
+      <h2>风险摘要</h2>
+      {% if company.risk_summary %}
+      <dl class="risk-list">
+        {% for label, count in company.risk_summary.items() %}
+        <div><dt>{{ label }}</dt><dd>{{ count }}</dd></div>
+        {% endfor %}
+      </dl>
+      {% else %}
+      <p class="empty-inline">当前页面没有展示风险数量。</p>
+      {% endif %}
+    </section>
+
+    <p class="source-meta">最后查询：{{ company.queried_at }}</p>
+  </main>
+</body>
+</html>

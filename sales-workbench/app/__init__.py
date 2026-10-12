@@ -17,6 +17,9 @@ def create_app(config: Optional[dict] = None) -> Flask:
     from .db import close_db
 
     app.teardown_appcontext(close_db)
+    from .web import bp
+
+    app.register_blueprint(bp)
     if "QUERY_SERVICE" in app.config:
         app.extensions["query_service"] = app.config["QUERY_SERVICE"]
     elif not app.config.get("TESTING"):
