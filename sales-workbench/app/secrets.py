@@ -1,4 +1,6 @@
 import ctypes
+import os
+import tempfile
 from ctypes import wintypes
 from pathlib import Path
 from typing import Optional
@@ -102,7 +104,25 @@ def save_api_key(data_dir: Path, api_key: str) -> None:
         protected = _protect(api_key.encode("utf-8"))
     except Exception:
         raise RuntimeError("API Key 加密失败") from None
-    path.write_bytes(protected)
+
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            temporary_path = Path(handle.name)
+            handle.write(protected)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary_path, path)
+        temporary_path = None
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
 
 
 def load_api_key(data_dir: Path) -> Optional[str]:
@@ -113,6 +133,10 @@ def load_api_key(data_dir: Path) -> Optional[str]:
         return _unprotect(path.read_bytes()).decode("utf-8")
     except Exception:
         raise RuntimeError("API Key 解密失败") from None
+
+
+def has_api_key(data_dir: Path) -> bool:
+    return (Path(data_dir) / "deepseek.key").is_file()
 
 
 def delete_api_key(data_dir: Path) -> None:

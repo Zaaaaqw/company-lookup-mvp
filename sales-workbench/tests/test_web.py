@@ -99,6 +99,23 @@ class WebTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("未配置", response.get_data(as_text=True))
 
+    def test_settings_can_display_and_delete_damaged_encrypted_key(self):
+        path = Path(self.temp_dir.name) / "deepseek.key"
+        path.write_bytes(b"not-valid-dpapi")
+
+        with patch("app.secrets._unprotect", side_effect=AssertionError("must not decrypt")):
+            configured = self.client.get("/settings")
+            deleted = self.client.post(
+                "/settings/api-key/delete",
+                follow_redirects=True,
+            )
+
+        self.assertEqual(configured.status_code, 200)
+        self.assertIn("已配置", configured.get_data(as_text=True))
+        self.assertEqual(deleted.status_code, 200)
+        self.assertIn("未配置", deleted.get_data(as_text=True))
+        self.assertFalse(path.exists())
+
     @patch("app.secrets._protect", return_value=b"encrypted")
     def test_settings_saves_trimmed_key_without_echoing_it(self, protect):
         secret = "sk-private-value"
@@ -118,7 +135,7 @@ class WebTest(unittest.TestCase):
         path = Path(self.temp_dir.name) / "deepseek.key"
         path.write_bytes(b"existing-encrypted")
 
-        with patch("app.secrets._unprotect", return_value=b"existing-key"):
+        with patch("app.secrets._unprotect", side_effect=AssertionError("must not decrypt")):
             response = self.client.post("/settings/api-key", data={"api_key": "   "})
 
         self.assertEqual(response.status_code, 400)

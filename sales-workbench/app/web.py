@@ -15,7 +15,7 @@ from .db import (
     list_recent_companies,
     set_purchase_status,
 )
-from .secrets import delete_api_key, load_api_key, save_api_key
+from .secrets import delete_api_key, has_api_key, save_api_key
 
 
 bp = Blueprint("web", __name__)
@@ -52,7 +52,7 @@ def index():
 
 @bp.get("/settings")
 def settings():
-    configured = load_api_key(Path(current_app.config["DATA_DIR"])) is not None
+    configured = has_api_key(Path(current_app.config["DATA_DIR"]))
     return render_template("settings.html", configured=configured)
 
 
@@ -62,7 +62,7 @@ def save_settings_api_key():
     try:
         save_api_key(data_dir, request.form.get("api_key", ""))
     except ValueError as error:
-        configured = load_api_key(data_dir) is not None
+        configured = has_api_key(data_dir)
         return render_template("settings.html", configured=configured, error=str(error)), 400
     return redirect(url_for("web.settings"))
 
