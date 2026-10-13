@@ -37,6 +37,10 @@ http://127.0.0.1:5123/
 
 双击最新的 `企业客户查询工作台-Setup-<版本号>.exe` 覆盖安装。
 
+## 本地销售记录
+
+采购记录和联系人数据保存在 `%LOCALAPPDATA%\\CompanyLookupMVP\\workbench.db`，安装包升级后会保留。该数据只用于本地客户跟进，不会发送给企业信息来源。
+
 ## 测试
 
 ```powershell
