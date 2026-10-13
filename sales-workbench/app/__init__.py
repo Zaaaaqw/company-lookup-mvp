@@ -164,4 +164,12 @@ def create_app(config: Optional[dict] = None) -> Flask:
         service = QueryService(app, provider)
         app.extensions["query_service"] = service
         atexit.register(service.shutdown)
+    if "AI_ANALYSIS_SERVICE" in app.config:
+        app.extensions["ai_analysis_service"] = app.config["AI_ANALYSIS_SERVICE"]
+    elif not app.config.get("TESTING"):
+        from .ai_service import AIAnalysisService
+
+        ai_service = AIAnalysisService(app)
+        app.extensions["ai_analysis_service"] = ai_service
+        atexit.register(ai_service.shutdown)
     return app

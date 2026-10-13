@@ -4,12 +4,16 @@ from pathlib import Path
 
 from app import create_app
 from app.db import (
+    create_ai_run,
     create_query,
     find_company_by_name,
+    get_ai_analysis,
+    get_ai_run,
     get_company,
     get_query,
     init_db,
     list_recent_companies,
+    save_ai_analysis,
     list_purchase_items,
     add_purchase_item,
     delete_purchase_item,
@@ -17,6 +21,7 @@ from app.db import (
     add_company_contact,
     delete_company_contact,
     set_purchase_status,
+    update_ai_run,
     update_query,
     upsert_company,
 )
@@ -184,6 +189,42 @@ class DatabaseTest(unittest.TestCase):
         init_db()
         company_id = upsert_company({"name": "旧库公司"})
         self.assertEqual(get_company(company_id)["purchase_status"], "未采购")
+
+    def test_ai_analysis_round_trips_json_and_replaces_company_result(self):
+        company_id = upsert_company({"name": "分析示例公司"})
+        first = {"business_summary": "旧摘要", "recommendations": []}
+        latest = {"business_summary": "新摘要", "recommendations": [{"name": "产品A"}]}
+
+        save_ai_analysis(company_id, "model-old", first)
+        save_ai_analysis(company_id, "model-new", latest)
+
+        analysis = get_ai_analysis(company_id)
+        self.assertEqual(analysis["model"], "model-new")
+        self.assertEqual(analysis["result"], latest)
+        self.assertIsInstance(analysis["result"], dict)
+
+    def test_ai_runs_are_created_and_updated_independently(self):
+        company_id = upsert_company({"name": "运行记录示例公司"})
+
+        first_id = create_ai_run(company_id)
+        second_id = create_ai_run(company_id)
+        update_ai_run(first_id, status="failed", error_message="分析失败，请稍后重试")
+
+        self.assertNotEqual(first_id, second_id)
+        self.assertEqual(get_ai_run(first_id)["status"], "failed")
+        self.assertEqual(
+            get_ai_run(first_id)["error_message"], "分析失败，请稍后重试"
+        )
+        self.assertEqual(get_ai_run(second_id)["status"], "queued")
+
+    def test_init_db_adds_ai_tables_without_losing_existing_company(self):
+        company_id = upsert_company({"name": "旧库保留公司", "status": "存续"})
+
+        init_db()
+        run_id = create_ai_run(company_id)
+
+        self.assertEqual(get_company(company_id)["status"], "存续")
+        self.assertEqual(get_ai_run(run_id)["company_id"], company_id)
 
 
 if __name__ == "__main__":

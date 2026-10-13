@@ -10,6 +10,7 @@ from .db import (
     add_purchase_item,
     delete_company_contact,
     delete_purchase_item,
+    get_ai_run,
     get_company,
     get_query,
     list_company_contacts,
@@ -57,6 +58,10 @@ def protect_local_requests():
 
 def _service():
     return current_app.extensions["query_service"]
+
+
+def _ai_service():
+    return current_app.extensions["ai_analysis_service"]
 
 
 @bp.get("/")
@@ -153,6 +158,23 @@ def retry_query(query_id):
 def open_login():
     _service().open_login()
     return jsonify(status="login_opened"), 202
+
+
+@bp.post("/api/companies/<int:company_id>/ai-analysis")
+def create_ai_analysis(company_id):
+    _company_or_404(company_id)
+    run_id = _ai_service().enqueue(company_id)
+    return jsonify(id=run_id, status="queued"), 202
+
+
+@bp.get("/api/ai-analysis-runs/<int:run_id>")
+def ai_analysis_status(run_id):
+    run = get_ai_run(run_id)
+    if run is None:
+        abort(404)
+    return jsonify(
+        {key: run[key] for key in ("id", "company_id", "status", "error_message")}
+    )
 
 
 def _form_values(*names: str) -> dict[str, str]:

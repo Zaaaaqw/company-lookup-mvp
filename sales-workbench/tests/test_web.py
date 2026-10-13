@@ -8,11 +8,14 @@ from app.ai_client import AIClientError
 from app.db import (
     add_company_contact,
     add_purchase_item,
+    create_ai_run,
     create_query,
+    get_ai_run,
     get_company,
     init_db,
     list_company_contacts,
     list_purchase_items,
+    update_ai_run,
     update_query,
     upsert_company,
 )
@@ -42,10 +45,20 @@ class FakeQueryService:
         self.login_calls += 1
 
 
+class FakeAIAnalysisService:
+    def __init__(self):
+        self.enqueue_calls = []
+
+    def enqueue(self, company_id):
+        self.enqueue_calls.append(company_id)
+        return 88
+
+
 class WebTest(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.service = FakeQueryService()
+        self.ai_service = FakeAIAnalysisService()
         self.csrf_token = "test-process-csrf-token"
         self.app = create_app(
             {
@@ -53,6 +66,7 @@ class WebTest(unittest.TestCase):
                 "DATABASE": str(Path(self.temp_dir.name) / "workbench.db"),
                 "DATA_DIR": self.temp_dir.name,
                 "QUERY_SERVICE": self.service,
+                "AI_ANALYSIS_SERVICE": self.ai_service,
                 "CSRF_TOKEN": self.csrf_token,
             }
         )
@@ -323,6 +337,42 @@ class WebTest(unittest.TestCase):
         self.assertEqual(response.status_code, 202)
         self.assertEqual(self.service.login_calls, 1)
 
+    def test_ai_analysis_post_enqueues_existing_company(self):
+        company_id = upsert_company({"name": "AI 路由示例公司"})
+
+        response = self.client.post(f"/api/companies/{company_id}/ai-analysis")
+
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.get_json(), {"id": 88, "status": "queued"})
+        self.assertEqual(self.ai_service.enqueue_calls, [company_id])
+
+    def test_ai_analysis_post_returns_404_for_missing_company(self):
+        response = self.client.post("/api/companies/999/ai-analysis")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(self.ai_service.enqueue_calls, [])
+
+    def test_ai_analysis_run_returns_only_public_fields(self):
+        company_id = upsert_company({"name": "AI 状态示例公司"})
+        run_id = create_ai_run(company_id)
+        update_ai_run(run_id, status="failed", error_message="分析失败，请稍后重试")
+
+        response = self.client.get(f"/api/ai-analysis-runs/{run_id}")
+        data = response.get_json()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            set(data), {"id", "company_id", "status", "error_message"}
+        )
+        self.assertEqual(data["status"], "failed")
+        self.assertNotIn("created_at", data)
+        self.assertNotIn("updated_at", data)
+
+    def test_missing_ai_analysis_run_returns_404(self):
+        response = self.client.get("/api/ai-analysis-runs/999")
+
+        self.assertEqual(response.status_code, 404)
+
     def test_cross_site_header_rejects_every_state_changing_post_without_mutation(self):
         company_id = upsert_company({"name": "跨站防护公司", "status": "存续"})
         item_id = add_purchase_item(company_id, {"item_name": "保留电表"})
@@ -335,6 +385,7 @@ class WebTest(unittest.TestCase):
             ("/api/queries/1/select", {"json": {"candidate_index": 0}}),
             ("/api/queries/1/retry", {}),
             ("/api/login", {}),
+            (f"/api/companies/{company_id}/ai-analysis", {}),
             ("/settings/api-key", {"data": {"api_key": "不得保存"}}),
             ("/settings/api-key/delete", {}),
             ("/settings/api-key/test", {}),
@@ -363,6 +414,7 @@ class WebTest(unittest.TestCase):
         self.assertEqual(self.service.choose_calls, [])
         self.assertEqual(self.service.retry_calls, [])
         self.assertEqual(self.service.login_calls, 0)
+        self.assertEqual(self.ai_service.enqueue_calls, [])
         self.assertEqual(secret_path.read_bytes(), b"keep-encrypted")
         self.assertEqual(get_company(company_id)["purchase_status"], "未采购")
         self.assertEqual([item["id"] for item in list_purchase_items(company_id)], [item_id])

@@ -38,6 +38,7 @@ QUERY_UPDATE_FIELDS = {
     "error_message",
     "diagnostic_path",
 }
+AI_RUN_UPDATE_FIELDS = {"status", "error_message"}
 PURCHASE_STATUSES = {"未采购", "已采购"}
 
 
@@ -125,6 +126,25 @@ def init_db() -> None:
             name TEXT NOT NULL DEFAULT '',
             contact TEXT NOT NULL DEFAULT '',
             needs TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY(company_id) REFERENCES companies(id)
+        );
+
+        CREATE TABLE IF NOT EXISTS company_ai_analyses (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            company_id INTEGER NOT NULL UNIQUE,
+            model TEXT NOT NULL,
+            result_json TEXT NOT NULL,
+            generated_at TEXT NOT NULL,
+            FOREIGN KEY(company_id) REFERENCES companies(id)
+        );
+
+        CREATE TABLE IF NOT EXISTS ai_analysis_runs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            company_id INTEGER NOT NULL,
+            status TEXT NOT NULL,
+            error_message TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
             FOREIGN KEY(company_id) REFERENCES companies(id)
@@ -351,5 +371,65 @@ def update_query(query_id: int, **fields) -> None:
     get_db().execute(
         f"UPDATE query_runs SET {assignments} WHERE id = ?",
         [*values.values(), query_id],
+    )
+    get_db().commit()
+
+
+def save_ai_analysis(company_id: int, model: str, result: dict) -> None:
+    generated_at = _now()
+    get_db().execute(
+        """INSERT INTO company_ai_analyses
+           (company_id, model, result_json, generated_at)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(company_id) DO UPDATE SET
+               model = excluded.model,
+               result_json = excluded.result_json,
+               generated_at = excluded.generated_at""",
+        (company_id, model, json.dumps(result, ensure_ascii=False), generated_at),
+    )
+    get_db().commit()
+
+
+def get_ai_analysis(company_id: int) -> Optional[dict]:
+    row = get_db().execute(
+        "SELECT * FROM company_ai_analyses WHERE company_id = ?", (company_id,)
+    ).fetchone()
+    if row is None:
+        return None
+    analysis = dict(row)
+    analysis["result"] = json.loads(analysis.pop("result_json"))
+    return analysis
+
+
+def create_ai_run(company_id: int) -> int:
+    now = _now()
+    cursor = get_db().execute(
+        """INSERT INTO ai_analysis_runs
+           (company_id, status, error_message, created_at, updated_at)
+           VALUES (?, 'queued', '', ?, ?)""",
+        (company_id, now, now),
+    )
+    get_db().commit()
+    return int(cursor.lastrowid)
+
+
+def get_ai_run(run_id: int) -> Optional[dict]:
+    row = get_db().execute(
+        "SELECT * FROM ai_analysis_runs WHERE id = ?", (run_id,)
+    ).fetchone()
+    return dict(row) if row is not None else None
+
+
+def update_ai_run(run_id: int, **fields) -> None:
+    unknown = set(fields) - AI_RUN_UPDATE_FIELDS
+    if unknown:
+        raise ValueError("Unsupported AI run fields: " + ", ".join(sorted(unknown)))
+    if not fields:
+        return
+    values = {**fields, "updated_at": _now()}
+    assignments = ", ".join(f"{field} = ?" for field in values)
+    get_db().execute(
+        f"UPDATE ai_analysis_runs SET {assignments} WHERE id = ?",
+        [*values.values(), run_id],
     )
     get_db().commit()
