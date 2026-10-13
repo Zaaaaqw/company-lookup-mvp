@@ -75,7 +75,10 @@
           <p class="section-kicker">DEEPSEEK</p>
           <h2>AI 企业理解与产品推荐</h2>
         </div>
-        <button class="primary-button" id="generate-ai-analysis" type="button">生成 AI 分析</button>
+        <div class="header-actions">
+          <a class="secondary-button" href="{{ url_for('web.settings') }}">AI 设置</a>
+          <button class="primary-button" id="generate-ai-analysis" type="button">生成 AI 分析</button>
+        </div>
       </div>
       <p class="ai-analysis-status" id="ai-analysis-status" role="status" aria-live="polite"></p>
 

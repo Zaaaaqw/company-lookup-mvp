@@ -253,6 +253,18 @@ class WebTest(unittest.TestCase):
         self.assertEqual(response.get_data(as_text=True), "DeepSeek API Key 无效")
         self.assertNotIn("sk-private", response.get_data(as_text=True))
 
+    @patch("app.web.load_api_key", return_value="sk-private")
+    def test_settings_connection_test_sanitizes_unknown_client_error(self, load_api_key):
+        def reject(_api_key):
+            raise AIClientError("sk-private upstream response body")
+
+        self.app.config["AI_CONNECTION_CHECKER"] = reject
+
+        response = self.client.post("/settings/api-key/test")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_data(as_text=True), "AI 分析失败，请稍后重试")
+
     @patch("app.web.load_api_key", side_effect=RuntimeError("DPAPI leaked detail"))
     def test_settings_connection_test_handles_damaged_saved_key(self, load_api_key):
         response = self.client.post("/settings/api-key/test")
@@ -369,6 +381,23 @@ class WebTest(unittest.TestCase):
         self.assertNotIn("created_at", data)
         self.assertNotIn("updated_at", data)
 
+    def test_ai_analysis_run_api_returns_persisted_public_error_messages(self):
+        company_id = upsert_company({"name": "AI 公开错误示例公司"})
+        for message in (
+            "请先在 AI 设置中保存 DeepSeek API Key",
+            "DeepSeek API Key 无效",
+            "DeepSeek 请求过于频繁，请稍后重试",
+            "AI 分析失败，请稍后重试",
+        ):
+            with self.subTest(message=message):
+                run_id = create_ai_run(company_id)
+                update_ai_run(run_id, status="failed", error_message=message)
+
+                response = self.client.get(f"/api/ai-analysis-runs/{run_id}")
+
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.get_json()["error_message"], message)
+
     def test_missing_ai_analysis_run_returns_404(self):
         response = self.client.get("/api/ai-analysis-runs/999")
 
@@ -479,6 +508,8 @@ class WebTest(unittest.TestCase):
         self.assertIn('id="generate-ai-analysis"', html)
         self.assertIn('id="ai-analysis-status"', html)
         self.assertIn('src="/static/company.js"', html)
+        self.assertIn('href="/settings"', html)
+        self.assertIn("AI 设置", html)
 
     def test_company_detail_renders_latest_saved_ai_analysis_and_five_recommendations(self):
         company_id = upsert_company({"name": "已分析示例公司", "status": "存续"})

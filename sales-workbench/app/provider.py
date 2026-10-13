@@ -52,9 +52,12 @@ class EnterpriseProvider:
 
     def _check_auth(self, page) -> None:
         url = page.url.lower()
-        body_text = page.locator("body").inner_text(timeout=3000)
         if "/auth/login" in url or url.rstrip("/").endswith("/login"):
             raise ProviderNeedsLogin("需要重新登录")
+        try:
+            body_text = page.locator("body").inner_text(timeout=3000)
+        except PlaywrightTimeoutError:
+            return
         if any(marker in body_text for marker in ("请完成安全验证", "访问验证", "滑动验证")):
             raise ProviderNeedsLogin("需要完成页面验证")
 
@@ -99,16 +102,19 @@ class EnterpriseProvider:
         source_url = urljoin(self.HOME_URL, url)
         try:
             page.goto(source_url, wait_until="commit", timeout=30000)
+            self._check_auth(page)
             page.locator('text=/^[0-9A-Z]{18}$/').first.wait_for(
                 state="visible", timeout=30000
             )
             self._check_auth(page)
             return parse_company_detail(page.content(), page.url)
         except PlaywrightTimeoutError as error:
+            self._check_auth(page)
             raise ProviderTimeout("企业详情响应超时") from error
         except ProviderNeedsLogin:
             raise
         except Exception:
+            self._check_auth(page)
             self._save_diagnostic(page, "detail")
             raise
 

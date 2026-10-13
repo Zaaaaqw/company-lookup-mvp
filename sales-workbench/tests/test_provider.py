@@ -129,6 +129,53 @@ class ProviderTest(unittest.TestCase):
         core_field.wait_for.assert_called_once_with(state="visible", timeout=30000)
         page.close.assert_not_called()
 
+    def test_fetch_details_checks_auth_before_waiting_for_company_field(self):
+        page = Mock(url="https://www.qixin.com/auth/login")
+        body = Mock()
+        body.inner_text.return_value = "密码登录"
+        core_field = Mock()
+        page.locator.side_effect = lambda selector: (
+            body if selector == "body" else Mock(first=core_field)
+        )
+
+        with patch.object(self.provider, "_new_page", return_value=page):
+            with self.assertRaises(ProviderNeedsLogin):
+                self.provider.fetch_details("/company/one")
+
+        core_field.wait_for.assert_not_called()
+
+    def test_fetch_details_rechecks_delayed_auth_after_company_field_timeout(self):
+        page = Mock(url="https://www.qixin.com/company/one")
+        body = Mock()
+        body.inner_text.side_effect = ["企业详情", "请完成安全验证"]
+        core_field = Mock()
+        core_field.wait_for.side_effect = PlaywrightTimeoutError("timeout")
+        page.locator.side_effect = lambda selector: (
+            body if selector == "body" else Mock(first=core_field)
+        )
+
+        with patch.object(self.provider, "_new_page", return_value=page):
+            with self.assertRaises(ProviderNeedsLogin):
+                self.provider.fetch_details("/company/one")
+
+        self.assertEqual(body.inner_text.call_count, 2)
+
+    def test_fetch_details_keeps_non_auth_company_field_timeout(self):
+        page = Mock(url="https://www.qixin.com/company/one")
+        body = Mock()
+        body.inner_text.return_value = "企业详情"
+        core_field = Mock()
+        core_field.wait_for.side_effect = PlaywrightTimeoutError("timeout")
+        page.locator.side_effect = lambda selector: (
+            body if selector == "body" else Mock(first=core_field)
+        )
+
+        with patch.object(self.provider, "_new_page", return_value=page):
+            with self.assertRaisesRegex(ProviderTimeout, "企业详情响应超时"):
+                self.provider.fetch_details("/company/one")
+
+        self.assertEqual(body.inner_text.call_count, 2)
+
     def test_close_releases_context_and_playwright(self):
         context = Mock()
         playwright = Mock()

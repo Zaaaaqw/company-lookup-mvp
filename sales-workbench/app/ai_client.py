@@ -26,6 +26,24 @@ class AIClientError(Exception):
     pass
 
 
+PUBLIC_ERROR_MESSAGES = frozenset(
+    {
+        "DeepSeek API Key 无效",
+        "DeepSeek 请求过于频繁，请稍后重试",
+        "DeepSeek 服务请求失败，请稍后重试",
+        "DeepSeek 返回数据格式无效",
+    }
+)
+GENERIC_ERROR_MESSAGE = "AI 分析失败，请稍后重试"
+
+
+def public_error_message(error: Exception) -> str:
+    message = str(error)
+    if isinstance(error, AIClientError) and message in PUBLIC_ERROR_MESSAGES:
+        return message
+    return GENERIC_ERROR_MESSAGE
+
+
 class _NoRedirectHandler(HTTPRedirectHandler):
     def redirect_request(self, request, response, code, message, headers, new_url):
         return None

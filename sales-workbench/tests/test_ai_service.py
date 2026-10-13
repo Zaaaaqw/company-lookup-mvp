@@ -6,8 +6,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from app import create_app
-from app.ai_client import ALLOWED_COMPANY_FIELDS
-from app.ai_service import AIAnalysisService
+from app.ai_client import ALLOWED_COMPANY_FIELDS, AIClientError
+from app.ai_service import AIAnalysisService, FAILED_MESSAGE
 from app.db import (
     create_ai_run,
     get_db,
@@ -143,6 +143,53 @@ class AIAnalysisServiceTest(unittest.TestCase):
         service.wait_until_idle(timeout=2)
         self.assertNotEqual(retry_run_id, run_id)
         self.assertEqual(get_ai_run(retry_run_id)["status"], "failed")
+
+    def test_missing_key_persists_settings_guidance(self):
+        analyzer_calls = []
+        service = self.make_service(
+            lambda *_args: analyzer_calls.append(True),
+            key_loader=lambda _data_dir: None,
+        )
+
+        run_id = service.enqueue(self.company_id)
+        service.wait_until_idle(timeout=2)
+
+        self.assertEqual(get_ai_run(run_id)["status"], "failed")
+        self.assertEqual(
+            get_ai_run(run_id)["error_message"],
+            "请先在 AI 设置中保存 DeepSeek API Key",
+        )
+        self.assertEqual(analyzer_calls, [])
+
+    def test_known_client_errors_are_persisted_for_the_run(self):
+        for public_message in (
+            "DeepSeek API Key 无效",
+            "DeepSeek 请求过于频繁，请稍后重试",
+        ):
+            with self.subTest(public_message=public_message):
+                def reject(*_args, message=public_message):
+                    raise AIClientError(message)
+
+                service = self.make_service(reject)
+                run_id = service.enqueue(self.company_id)
+                service.wait_until_idle(timeout=2)
+
+                self.assertEqual(get_ai_run(run_id)["status"], "failed")
+                self.assertEqual(get_ai_run(run_id)["error_message"], public_message)
+
+    def test_unknown_client_error_is_sanitized_before_persistence(self):
+        leaked = "sk-private low-level response body"
+
+        def reject(*_args):
+            raise AIClientError(leaked)
+
+        service = self.make_service(reject)
+        run_id = service.enqueue(self.company_id)
+        service.wait_until_idle(timeout=2)
+
+        self.assertEqual(get_ai_run(run_id)["error_message"], FAILED_MESSAGE)
+        self.assertNotIn("sk-private", get_ai_run(run_id)["error_message"])
+        self.assertNotIn("response body", get_ai_run(run_id)["error_message"])
 
     def test_succeeded_update_failure_rolls_back_analysis_then_marks_run_failed(self):
         existing = {

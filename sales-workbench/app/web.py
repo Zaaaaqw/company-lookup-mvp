@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, url_for
 
-from .ai_client import AIClientError, test_connection
+from .ai_client import AIClientError, public_error_message, test_connection
 from .db import (
     add_company_contact,
     add_purchase_item,
@@ -107,7 +107,7 @@ def test_api_key():
     try:
         checker(api_key)
     except AIClientError as error:
-        return str(error), 400
+        return public_error_message(error), 400
     return redirect(url_for("web.settings", tested="1"))
 
 

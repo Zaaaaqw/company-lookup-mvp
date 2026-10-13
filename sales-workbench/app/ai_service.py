@@ -3,7 +3,13 @@ import threading
 import time
 from pathlib import Path
 
-from .ai_client import ALLOWED_COMPANY_FIELDS, MODEL, analyze_company
+from .ai_client import (
+    ALLOWED_COMPANY_FIELDS,
+    GENERIC_ERROR_MESSAGE,
+    MODEL,
+    analyze_company,
+    public_error_message,
+)
 from .db import (
     complete_ai_analysis_run,
     create_ai_run,
@@ -14,7 +20,8 @@ from .product_catalog import load_product_catalog
 from .secrets import load_api_key
 
 
-FAILED_MESSAGE = "AI 分析失败，请稍后重试"
+FAILED_MESSAGE = GENERIC_ERROR_MESSAGE
+MISSING_KEY_MESSAGE = "请先在 AI 设置中保存 DeepSeek API Key"
 
 
 class AIAnalysisService:
@@ -97,12 +104,19 @@ class AIAnalysisService:
             }
             api_key = self._key_loader(Path(self.app.config["DATA_DIR"]))
             if not api_key:
-                raise ValueError("API key missing")
+                update_ai_run(
+                    run_id, status="failed", error_message=MISSING_KEY_MESSAGE
+                )
+                return
             catalog = self._catalog_loader()
             result = self._analyzer(api_key, safe_company, catalog)
             complete_ai_analysis_run(run_id, company_id, MODEL, result)
-        except Exception:
+        except Exception as error:
             try:
-                update_ai_run(run_id, status="failed", error_message=FAILED_MESSAGE)
+                update_ai_run(
+                    run_id,
+                    status="failed",
+                    error_message=public_error_message(error),
+                )
             except Exception:
                 pass
