@@ -1,5 +1,7 @@
-from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, url_for
+from pathlib import Path
 from urllib.parse import urlsplit
+
+from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, url_for
 
 from .db import (
     add_company_contact,
@@ -13,6 +15,7 @@ from .db import (
     list_recent_companies,
     set_purchase_status,
 )
+from .secrets import delete_api_key, load_api_key, save_api_key
 
 
 bp = Blueprint("web", __name__)
@@ -45,6 +48,29 @@ def _service():
 @bp.get("/")
 def index():
     return render_template("index.html", companies=list_recent_companies())
+
+
+@bp.get("/settings")
+def settings():
+    configured = load_api_key(Path(current_app.config["DATA_DIR"])) is not None
+    return render_template("settings.html", configured=configured)
+
+
+@bp.post("/settings/api-key")
+def save_settings_api_key():
+    data_dir = Path(current_app.config["DATA_DIR"])
+    try:
+        save_api_key(data_dir, request.form.get("api_key", ""))
+    except ValueError as error:
+        configured = load_api_key(data_dir) is not None
+        return render_template("settings.html", configured=configured, error=str(error)), 400
+    return redirect(url_for("web.settings"))
+
+
+@bp.post("/settings/api-key/delete")
+def delete_settings_api_key():
+    delete_api_key(Path(current_app.config["DATA_DIR"]))
+    return redirect(url_for("web.settings"))
 
 
 @bp.post("/api/queries")

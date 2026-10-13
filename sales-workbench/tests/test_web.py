@@ -49,6 +49,7 @@ class WebTest(unittest.TestCase):
             {
                 "TESTING": True,
                 "DATABASE": str(Path(self.temp_dir.name) / "workbench.db"),
+                "DATA_DIR": self.temp_dir.name,
                 "QUERY_SERVICE": self.service,
             }
         )
@@ -72,6 +73,66 @@ class WebTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("最近查询示例公司", response.get_data(as_text=True))
         self.assertIn("未采购", response.get_data(as_text=True))
+
+    def test_index_links_to_ai_settings(self):
+        response = self.client.get("/")
+
+        html = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('href="/settings"', html)
+        self.assertIn("AI 设置", html)
+
+    @patch("app.secrets._unprotect", return_value=b"sk-private-value")
+    def test_settings_only_displays_configured_status(self, unprotect):
+        (Path(self.temp_dir.name) / "deepseek.key").write_bytes(b"encrypted")
+
+        response = self.client.get("/settings")
+
+        html = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("已配置", html)
+        self.assertNotIn("sk-private-value", html)
+
+    def test_settings_displays_unconfigured_status(self):
+        response = self.client.get("/settings")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("未配置", response.get_data(as_text=True))
+
+    @patch("app.secrets._protect", return_value=b"encrypted")
+    def test_settings_saves_trimmed_key_without_echoing_it(self, protect):
+        secret = "sk-private-value"
+
+        response = self.client.post(
+            "/settings/api-key",
+            data={"api_key": f"  {secret}  "},
+            follow_redirects=False,
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual((Path(self.temp_dir.name) / "deepseek.key").read_bytes(), b"encrypted")
+        self.assertNotIn(secret, response.get_data(as_text=True))
+
+    @patch("app.secrets._protect")
+    def test_settings_rejects_blank_key_without_writing(self, protect):
+        path = Path(self.temp_dir.name) / "deepseek.key"
+        path.write_bytes(b"existing-encrypted")
+
+        with patch("app.secrets._unprotect", return_value=b"existing-key"):
+            response = self.client.post("/settings/api-key", data={"api_key": "   "})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(path.read_bytes(), b"existing-encrypted")
+        self.assertIn("已配置", response.get_data(as_text=True))
+
+    def test_settings_deletes_encrypted_key(self):
+        path = Path(self.temp_dir.name) / "deepseek.key"
+        path.write_bytes(b"encrypted")
+
+        response = self.client.post("/settings/api-key/delete", follow_redirects=False)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(path.exists())
 
     def test_valid_query_is_trimmed_and_created(self):
         response = self.client.post(
@@ -136,12 +197,16 @@ class WebTest(unittest.TestCase):
         company_id = upsert_company({"name": "跨站防护公司", "status": "存续"})
         item_id = add_purchase_item(company_id, {"item_name": "保留电表"})
         contact_id = add_company_contact(company_id, {"name": "保留联系人"})
+        secret_path = Path(self.temp_dir.name) / "deepseek.key"
+        secret_path.write_bytes(b"keep-encrypted")
         cross_site = {"Sec-Fetch-Site": "cross-site"}
         requests = [
             ("/api/queries", {"json": {"query": "不得创建"}}),
             ("/api/queries/1/select", {"json": {"candidate_index": 0}}),
             ("/api/queries/1/retry", {}),
             ("/api/login", {}),
+            ("/settings/api-key", {"data": {"api_key": "不得保存"}}),
+            ("/settings/api-key/delete", {}),
             (
                 f"/companies/{company_id}/purchase-status",
                 {"data": {"purchase_status": "已采购"}},
@@ -167,6 +232,7 @@ class WebTest(unittest.TestCase):
         self.assertEqual(self.service.choose_calls, [])
         self.assertEqual(self.service.retry_calls, [])
         self.assertEqual(self.service.login_calls, 0)
+        self.assertEqual(secret_path.read_bytes(), b"keep-encrypted")
         self.assertEqual(get_company(company_id)["purchase_status"], "未采购")
         self.assertEqual([item["id"] for item in list_purchase_items(company_id)], [item_id])
         self.assertEqual(
