@@ -1,0 +1,149 @@
+[
+  {
+    "name": "PZ嵌入式直流电力仪表",
+    "category": "电力监控",
+    "summary": "用于采集和显示直流系统的关键电参量。",
+    "scenarios": "直流配电柜、工业直流电源和充换电站。",
+    "source_url": "https://www.acrel.cn/product/?type=detail&id=116"
+  },
+  {
+    "name": "AMC嵌入式交流电力仪表",
+    "category": "电力监控",
+    "summary": "面向交流回路的多电参量监测与通信仪表。",
+    "scenarios": "配电柜、开关柜和楼宇供配电监控。",
+    "source_url": "https://www.acrel.cn/product/?type=detail&id=117"
+  },
+  {
+    "name": "ARTU远程终端单元",
+    "category": "电力监控",
+    "summary": "采集现场开关量并支持远程控制与数据上传。",
+    "scenarios": "变配电自动化、智能配电柜和分散 I/O 采集。",
+    "source_url": "https://www.acrel.cn/product/?type=detail&id=68"
+  },
+  {
+    "name": "ADL400三相导轨式电能表",
+    "category": "电能计量",
+    "summary": "完成三相回路电参量测量和电能计量。",
+    "scenarios": "工业设备、楼宇支路和充电设施用电计量。",
+    "source_url": "https://www.acrel.cn/product/?type=detail&id=65"
+  },
+  {
+    "name": "ADW300三相物联网电能表",
+    "category": "电能计量",
+    "summary": "集三相计量、电参量监测和物联通信于一体。",
+    "scenarios": "分布式设备、无人值守站点和能源物联网。",
+    "source_url": "https://www.acrel.cn/product/?type=detail&id=93"
+  },
+  {
+    "name": "DDSD1352单相导轨式电能表",
+    "category": "电能计量",
+    "summary": "为单相用电回路提供紧凑的导轨式电能计量。",
+    "scenarios": "商铺、公寓、宿舍和小型配电支路。",
+    "source_url": "https://www.acrel.cn/product/?type=detail&id=164"
+  },
+  {
+    "name": "ADF400L计量型多用户电能表",
+    "category": "电能计量",
+    "summary": "在一套设备中集中计量多个用户或多条回路。",
+    "scenarios": "学校、商业综合体、公寓和集中配电箱。",
+    "source_url": "https://www.acrel.cn/product/?type=detail&id=161"
+  },
+  {
+    "name": "APView电能质量在线监测",
+    "category": "电能质量",
+    "summary": "在线记录和分析稳态与暂态电能质量事件。",
+    "scenarios": "重要变电站、敏感负荷和电能质量评估节点。",
+    "source_url": "https://www.acrel.cn/product/?type=detail&id=57"
+  },
+  {
+    "name": "APF有源电力滤波器",
+    "category": "电能质量",
+    "summary": "对非线性负载产生的谐波电流进行动态补偿。",
+    "scenarios": "变频器密集的工厂、数据中心和商业建筑。",
+    "source_url": "https://www.acrel.cn/product/?type=detail&id=69"
+  },
+  {
+    "name": "SVG低压静止无功发生器",
+    "category": "电能质量",
+    "summary": "快速调节无功功率，改善功率因数和电压稳定性。",
+    "scenarios": "负载波动明显的低压配电系统和新能源站点。",
+    "source_url": "https://www.acrel.cn/product/?type=detail&id=70"
+  },
+  {
+    "name": "SVC低压动态无功补偿装置",
+    "category": "电能质量",
+    "summary": "根据负载变化对低压系统进行动态无功补偿。",
+    "scenarios": "工业车间、大型电机和低压变配电所。",
+    "source_url": "https://www.acrel.cn/product/?type=detail&id=71"
+  },
+  {
+    "name": "AAFD-40故障电弧探测器",
+    "category": "电气安全",
+    "summary": "识别用电回路中可能引发火灾的故障电弧特征。",
+    "scenarios": "商场、宿舍、医疗建筑和重点防火回路。",
+    "source_url": "https://www.acrel.cn/cpzx/?type=detail&id=119"
+  },
+  {
+    "name": "ARCM300T智慧用电在线监控装置",
+    "category": "电气安全",
+    "summary": "对用电回路的安全参数进行在线监测和异常告警。",
+    "scenarios": "九小场所、商铺、学校和分散用电站点。",
+    "source_url": "https://www.acrel.cn/cpzx/?type=detail&id=114"
+  },
+  {
+    "name": "ASJ10导轨式剩余电流继电器",
+    "category": "电气安全",
+    "summary": "监测剩余电流并在越限时输出告警或控制信号。",
+    "scenarios": "低压配电回路、设备漏电保护和电气火灾预防。",
+    "source_url": "https://www.acrel.cn/product/?type=detail&id=148"
+  },
+  {
+    "name": "Acrel-5000建筑能耗分析管理系统",
+    "category": "能效管理",
+    "summary": "对建筑分类分项能耗进行汇总、分析和展示。",
+    "scenarios": "公共建筑、园区和商业综合体的能耗监管。",
+    "source_url": "https://www.acrel.cn/dxal/?id=190&type=detail"
+  },
+  {
+    "name": "AM5SE新能源保护测控装置",
+    "category": "新能源",
+    "summary": "面向新能源并网回路提供保护、测量和控制。",
+    "scenarios": "光伏、风电、储能变电站和箱变。",
+    "source_url": "https://www.acrel.cn/product/?type=detail&id=14"
+  },
+  {
+    "name": "AIM-D100-TS储能直流绝缘监测仪",
+    "category": "新能源",
+    "summary": "在线监测储能直流系统的对地绝缘状态。",
+    "scenarios": "电化学储能、直流母线和电池簇安全监测。",
+    "source_url": "https://www.acrel.cn/product/?type=detail&id=99"
+  },
+  {
+    "name": "AEV汽车充电桩",
+    "category": "新能源",
+    "summary": "为电动汽车提供交流充电与运行状态管理。",
+    "scenarios": "社区停车场、园区、商业场所和公共充电站。",
+    "source_url": "https://www.acrel.cn/product/?type=detail&id=166"
+  },
+  {
+    "name": "AGF直流汇流监测模块",
+    "category": "新能源",
+    "summary": "采集光伏汇流支路的直流电流及相关状态。",
+    "scenarios": "地面光伏电站、工商业光伏和直流汇流箱。",
+    "source_url": "https://www.acrel.cn/product/?type=detail&id=113"
+  },
+  {
+    "name": "ASL120 KNX智能照明",
+    "category": "智能照明",
+    "summary": "基于 KNX 总线联动面板、传感器和照明回路。",
+    "scenarios": "公共建筑、酒店、场馆和办公楼的照明控制。",
+    "source_url": "https://www.acrel.cn/product/?type=detail&id=137"
+  },
+  {
+    "name": "ASL2xx RS485智能照明",
+    "category": "智能照明",
+    "summary": "通过 RS485 总线对照明回路进行集中控制和场景联动。",
+    "scenarios": "学校、商业建筑、医院和园区公共照明。",
+    "source_url": "https://www.acrel.cn/product/?type=detail&id=79"
+  }
+]

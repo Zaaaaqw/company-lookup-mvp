@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{{ company.name }} · 企业客户工作台</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+  <header class="topbar detail-topbar">
+    <div>
+      <a class="back-link" href="{{ url_for('web.index') }}">返回企业查询</a>
+      <h1>{{ company.name }}</h1>
+      <div class="tag-row">
+        <span class="status-pill success">{{ company.status or '状态待补充' }}</span>
+        <span class="status-pill purchase-status">{{ company.purchase_status or '未采购' }}</span>
+        {% if company.industry %}<span class="soft-tag">{{ company.industry }}</span>{% endif %}
+        {% if company.company_size %}<span class="soft-tag">{{ company.company_size }}</span>{% endif %}
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="secondary-button" href="{{ url_for('web.index') }}?query={{ company.name|urlencode }}">重新查询</a>
+      {% if company.source_url %}<a class="primary-button" href="{{ company.source_url }}" target="_blank" rel="noreferrer">打开来源页面</a>{% endif %}
+    </div>
+  </header>
+
+  <main class="page-shell detail-grid">
+    <section class="detail-section">
+      <h2>企业概览</h2>
+      <dl class="field-grid">
+        <div><dt>法定代表人</dt><dd>{{ company.legal_representative or '暂无数据' }}</dd></div>
+        <div><dt>注册资本</dt><dd>{{ company.registered_capital or '暂无数据' }}</dd></div>
+        <div><dt>成立日期</dt><dd>{{ company.established_at or '暂无数据' }}</dd></div>
+        <div><dt>企业规模</dt><dd>{{ company.company_size or '暂无数据' }}</dd></div>
+        <div class="wide"><dt>曾用名</dt><dd>{{ company.former_names|join('、') if company.former_names else '暂无数据' }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="detail-section">
+      <h2>工商信息</h2>
+      <dl class="field-grid">
+        <div><dt>统一社会信用代码</dt><dd>{{ company.credit_code or '暂无数据' }}</dd></div>
+        <div><dt>所属行业</dt><dd>{{ company.industry or '暂无数据' }}</dd></div>
+        <div class="wide"><dt>注册地址</dt><dd>{{ company.address or '暂无数据' }}</dd></div>
+        <div class="wide"><dt>经营范围</dt><dd>{{ company.business_scope or '暂无数据' }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="detail-section">
+      <h2>联系方式</h2>
+      <dl class="field-grid">
+        <div><dt>联系电话</dt><dd>{{ company.phone or '暂无数据' }}</dd></div>
+        <div><dt>电子邮箱</dt><dd>{{ company.email or '暂无数据' }}</dd></div>
+        <div class="wide"><dt>官网</dt><dd>{{ company.website or '暂无数据' }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="detail-section">
+      <h2>风险摘要</h2>
+      {% if company.risk_summary %}
+      <dl class="risk-list">
+        {% for label, count in company.risk_summary.items() %}
+        <div><dt>{{ label }}</dt><dd>{{ count }}</dd></div>
+        {% endfor %}
+      </dl>
+      {% else %}
+      <p class="empty-inline">当前页面没有展示风险数量。</p>
+      {% endif %}
+    </section>
+
+    <section class="detail-section ai-analysis-section" data-company-id="{{ company.id }}">
+      <div class="section-heading ai-analysis-heading">
+        <div>
+          <p class="section-kicker">DEEPSEEK</p>
+          <h2>AI 企业理解与产品推荐</h2>
+        </div>
+        <div class="header-actions">
+          <a class="secondary-button" href="{{ url_for('web.settings') }}">AI 设置</a>
+          <button class="primary-button" id="generate-ai-analysis" type="button">生成 AI 分析</button>
+        </div>
+      </div>
+      <p class="ai-analysis-status" id="ai-analysis-status" role="status" aria-live="polite"></p>
+
+      {% if analysis %}
+      {% set result = analysis.result %}
+      <div class="ai-analysis-content">
+        <div class="ai-summary">
+          <h3>业务概述</h3>
+          <p>{{ result.get('business_summary', '') or '本次分析未提供业务概述。' }}</p>
+        </div>
+
+        <div class="ai-column">
+          <h3>潜在需求</h3>
+          {% if result.get('potential_needs') %}
+          <ul class="ai-list">
+            {% for need in result.get('potential_needs', []) %}<li>{{ need }}</li>{% endfor %}
+          </ul>
+          {% else %}
+          <p class="empty-inline">本次分析未识别出潜在需求。</p>
+          {% endif %}
+        </div>
+
+        <div class="ai-column">
+          <h3>销售建议问题</h3>
+          {% if result.get('sales_questions') %}
+          <ol class="ai-list sales-question-list">
+            {% for question in result.get('sales_questions', []) %}<li>{{ question }}</li>{% endfor %}
+          </ol>
+          {% else %}
+          <p class="empty-inline">本次分析未提供销售建议问题。</p>
+          {% endif %}
+        </div>
+
+        <div class="recommendation-block">
+          <h3>产品推荐</h3>
+          {% if result.get('recommendations') %}
+          <div class="recommendation-grid">
+            {% for recommendation in result.get('recommendations', [])[:5] %}
+            <article class="recommendation-card">
+              <div class="recommendation-title">
+                <h4>{{ recommendation.get('name', '') }}</h4>
+                <span class="soft-tag">{{ recommendation.get('category', '') }}</span>
+              </div>
+              <dl>
+                <div><dt>推荐理由</dt><dd>{{ recommendation.get('reason', '') }}</dd></div>
+                <div><dt>适用场景</dt><dd>{{ recommendation.get('scenario', '') }}</dd></div>
+              </dl>
+              {% if recommendation.get('source_url') %}
+              <a class="official-link" href="{{ recommendation.get('source_url') }}" target="_blank" rel="noreferrer">查看官方产品页</a>
+              {% endif %}
+            </article>
+            {% endfor %}
+          </div>
+          {% else %}
+          <p class="empty-inline">本次分析没有匹配到产品推荐。</p>
+          {% endif %}
+        </div>
+
+        <p class="ai-disclaimer">{{ result.get('disclaimer', '') }}</p>
+      </div>
+      {% else %}
+      <div class="ai-empty-state">
+        <h3>尚未生成 AI 分析</h3>
+        <p>点击“生成 AI 分析”，基于当前企业资料获取业务概述、潜在需求、产品推荐与销售建议问题。</p>
+        <div class="ai-empty-columns" aria-hidden="true">
+          <span>潜在需求</span><span>产品推荐</span><span>销售建议问题</span>
+        </div>
+      </div>
+      {% endif %}
+    </section>
+
+    <section class="detail-section management-section">
+      <h2>采购状态</h2>
+      <form class="status-form" method="post" action="{{ url_for('web.update_purchase_status', company_id=company.id) }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <label for="purchase-status">采购状态</label>
+        <select id="purchase-status" name="purchase_status">
+          <option value="未采购" {% if company.purchase_status == '未采购' %}selected{% endif %}>未采购</option>
+          <option value="已采购" {% if company.purchase_status == '已采购' %}selected{% endif %}>已采购</option>
+        </select>
+        <button class="primary-button" type="submit">保存状态</button>
+      </form>
+    </section>
+
+    <section class="detail-section management-section">
+      <h2>采购明细</h2>
+      {% if purchase_items %}
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>采购名称</th><th>型号</th><th>数量</th><th>金额</th><th>采购日期</th><th>操作</th></tr></thead>
+          <tbody>
+            {% for item in purchase_items %}
+            <tr>
+              <td>{{ item.item_name }}</td><td>{{ item.model or '—' }}</td><td>{{ item.quantity or '—' }}</td><td>{{ item.amount or '—' }}</td><td>{{ item.purchased_at or '—' }}</td>
+              <td><form method="post" action="{{ url_for('web.remove_purchase_item', company_id=company.id, item_id=item.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button class="secondary-button" type="submit">删除</button></form></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="empty-inline">尚未添加采购明细。</p>
+      {% endif %}
+      <form class="management-form" method="post" action="{{ url_for('web.create_purchase_item', company_id=company.id) }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <div class="follow-up-fields purchase-fields">
+          <div><label for="item-name">采购名称</label><input id="item-name" name="item_name" required></div>
+          <div><label for="item-model">型号</label><input id="item-model" name="model"></div>
+          <div><label for="item-quantity">数量</label><input id="item-quantity" name="quantity"></div>
+          <div><label for="item-amount">金额</label><input id="item-amount" name="amount"></div>
+          <div><label for="item-purchased-at">采购日期</label><input id="item-purchased-at" name="purchased_at" type="date"></div>
+        </div>
+        <button class="primary-button" type="submit">添加采购明细</button>
+      </form>
+    </section>
+
+    <section class="detail-section management-section">
+      <h2>对接联系人</h2>
+      {% if contacts %}
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>姓名</th><th>联系方式</th><th>需求</th><th>操作</th></tr></thead>
+          <tbody>
+            {% for person in contacts %}
+            <tr>
+              <td>{{ person.name }}</td><td>{{ person.contact or '—' }}</td><td>{{ person.needs or '—' }}</td>
+              <td><form method="post" action="{{ url_for('web.remove_company_contact', company_id=company.id, contact_id=person.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button class="secondary-button" type="submit">删除</button></form></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="empty-inline">尚未添加对接联系人。</p>
+      {% endif %}
+      <form class="management-form" method="post" action="{{ url_for('web.create_company_contact', company_id=company.id) }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <div class="follow-up-fields contact-fields">
+          <div><label for="contact-name">姓名</label><input id="contact-name" name="name" required></div>
+          <div><label for="contact-value">联系方式</label><input id="contact-value" name="contact"></div>
+          <div><label for="contact-needs">需求</label><input id="contact-needs" name="needs"></div>
+        </div>
+        <button class="primary-button" type="submit">添加联系人</button>
+      </form>
+    </section>
+
+    <p class="source-meta">最后查询：{{ company.queried_at }}</p>
+  </main>
+  <script src="{{ url_for('static', filename='company.js') }}" defer></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+data/
+*.db
+browser-profile/
+diagnostics/
+__pycache__/
+.venv/
+packaging/.buildvenv/
+packaging/probe/
+packaging/build/
+packaging/dist/
+packaging/tools/
+packaging/install-test/
+packaging/visible-test*/
+packaging/*.spec
+release/

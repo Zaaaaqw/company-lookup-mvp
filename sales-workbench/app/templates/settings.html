@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>AI 设置 · 销售企业工作台</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+  <header class="topbar detail-topbar">
+    <div>
+      <a class="back-link" href="{{ url_for('web.index') }}">返回企业查询</a>
+      <h1>AI 设置</h1>
+    </div>
+    <span class="local-badge">仅本机保存</span>
+  </header>
+
+  <main class="page-shell">
+    <section class="detail-section management-section" aria-labelledby="api-key-title">
+      <p class="section-kicker">DEEPSEEK</p>
+      <h2 id="api-key-title">API Key</h2>
+      <p>当前状态：<span class="status-pill{% if configured %} success{% endif %}">{{ '已配置' if configured else '未配置' }}</span></p>
+      <p class="muted">密钥使用 Windows 本机加密保存，页面不会显示已保存的内容。</p>
+      {% if tested %}<p class="status-pill success" role="status">连接测试成功</p>{% endif %}
+      {% if error %}<p class="error-message" role="alert">{{ error }}</p>{% endif %}
+      <form class="management-form" method="post" action="{{ url_for('web.save_settings_api_key') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <div class="follow-up-fields">
+          <div>
+            <label for="api-key">DeepSeek API Key</label>
+            <input id="api-key" name="api_key" type="password" autocomplete="new-password" required>
+          </div>
+        </div>
+        <button class="primary-button" type="submit">保存</button>
+      </form>
+      {% if configured %}
+      <form class="management-form" method="post" action="{{ url_for('web.test_api_key') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <button class="secondary-button" type="submit">测试连接</button>
+      </form>
+      <form class="management-form" method="post" action="{{ url_for('web.delete_settings_api_key') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <button class="secondary-button" type="submit">删除已保存的 Key</button>
+      </form>
+      {% endif %}
+    </section>
+  </main>
+</body>
+</html>

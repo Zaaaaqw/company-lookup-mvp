@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>销售企业工作台</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">SALES WORKBENCH</p>
+      <h1>企业客户查询</h1>
+    </div>
+    <div class="header-actions">
+      <a class="secondary-button" href="{{ url_for('web.settings') }}">AI 设置</a>
+      <span class="local-badge">仅本机运行</span>
+    </div>
+  </header>
+
+  <main class="page-shell">
+    <section class="search-panel" aria-labelledby="search-title">
+      <div>
+        <p class="section-kicker">客户建档</p>
+        <h2 id="search-title">输入公司名称，获取企业情况</h2>
+        <p class="muted">系统优先读取本地档案；勾选刷新后重新查询来源页面。</p>
+      </div>
+      <form id="company-search-form" class="search-form">
+        <label for="company-query">公司名称</label>
+        <div class="search-row">
+          <input id="company-query" name="query" autocomplete="organization" placeholder="请输入完整或常用公司名称" required>
+          <button type="submit" class="primary-button">查询企业</button>
+        </div>
+        <label class="check-row"><input id="force-refresh" type="checkbox">忽略缓存并刷新</label>
+      </form>
+    </section>
+
+    <section id="query-panel" class="result-panel" hidden aria-labelledby="query-status-title">
+      <div class="result-heading">
+        <h2 id="query-status-title">查询状态</h2>
+        <span id="query-status" class="status-pill" aria-live="polite">准备查询</span>
+      </div>
+      <p id="query-message" class="muted" aria-live="polite"></p>
+      <div id="query-actions" class="action-row"></div>
+      <div id="candidate-panel" hidden>
+        <h3>请选择匹配企业</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>企业名称</th><th>状态</th><th>法定代表人</th><th>地区</th><th></th></tr></thead>
+            <tbody id="candidate-list"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="recent-section" aria-labelledby="recent-title">
+      <div class="section-heading">
+        <div>
+          <p class="section-kicker">LOCAL RECORDS</p>
+          <h2 id="recent-title">最近查询</h2>
+        </div>
+        <span>{{ companies|length }} 家企业</span>
+      </div>
+      {% if companies %}
+      <div class="company-list">
+        {% for company in companies %}
+        <a class="company-row" href="{{ url_for('web.company_detail', company_id=company.id) }}">
+          <span><strong>{{ company.name }}</strong><small>{{ company.industry or '行业待补充' }}</small></span>
+          <span class="company-status">{{ company.status or '状态待补充' }}</span>
+          <span class="purchase-status">{{ company.purchase_status or '未采购' }}</span>
+          <span>{{ company.queried_at }}</span>
+          <span aria-hidden="true">查看</span>
+        </a>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty-state">尚无客户档案，完成首次查询后会显示在这里。</div>
+      {% endif %}
+    </section>
+  </main>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
