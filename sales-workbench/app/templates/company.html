@@ -13,6 +13,7 @@
       <h1>{{ company.name }}</h1>
       <div class="tag-row">
         <span class="status-pill success">{{ company.status or '状态待补充' }}</span>
+        <span class="status-pill purchase-status">{{ company.purchase_status or '未采购' }}</span>
         {% if company.industry %}<span class="soft-tag">{{ company.industry }}</span>{% endif %}
         {% if company.company_size %}<span class="soft-tag">{{ company.company_size }}</span>{% endif %}
       </div>
@@ -65,6 +66,78 @@
       {% else %}
       <p class="empty-inline">当前页面没有展示风险数量。</p>
       {% endif %}
+    </section>
+
+    <section class="detail-section management-section">
+      <h2>采购状态</h2>
+      <form class="status-form" method="post" action="{{ url_for('web.update_purchase_status', company_id=company.id) }}">
+        <label for="purchase-status">采购状态</label>
+        <select id="purchase-status" name="purchase_status">
+          <option value="未采购" {% if company.purchase_status == '未采购' %}selected{% endif %}>未采购</option>
+          <option value="已采购" {% if company.purchase_status == '已采购' %}selected{% endif %}>已采购</option>
+        </select>
+        <button class="primary-button" type="submit">保存状态</button>
+      </form>
+    </section>
+
+    <section class="detail-section management-section">
+      <h2>采购明细</h2>
+      {% if purchase_items %}
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>采购名称</th><th>型号</th><th>数量</th><th>金额</th><th>采购日期</th><th>操作</th></tr></thead>
+          <tbody>
+            {% for item in purchase_items %}
+            <tr>
+              <td>{{ item.item_name }}</td><td>{{ item.model or '—' }}</td><td>{{ item.quantity or '—' }}</td><td>{{ item.amount or '—' }}</td><td>{{ item.purchased_at or '—' }}</td>
+              <td><form method="post" action="{{ url_for('web.remove_purchase_item', company_id=company.id, item_id=item.id) }}"><button class="secondary-button" type="submit">删除</button></form></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="empty-inline">尚未添加采购明细。</p>
+      {% endif %}
+      <form class="management-form" method="post" action="{{ url_for('web.create_purchase_item', company_id=company.id) }}">
+        <div class="follow-up-fields purchase-fields">
+          <div><label for="item-name">采购名称</label><input id="item-name" name="item_name" required></div>
+          <div><label for="item-model">型号</label><input id="item-model" name="model"></div>
+          <div><label for="item-quantity">数量</label><input id="item-quantity" name="quantity"></div>
+          <div><label for="item-amount">金额</label><input id="item-amount" name="amount"></div>
+          <div><label for="item-purchased-at">采购日期</label><input id="item-purchased-at" name="purchased_at" type="date"></div>
+        </div>
+        <button class="primary-button" type="submit">添加采购明细</button>
+      </form>
+    </section>
+
+    <section class="detail-section management-section">
+      <h2>对接联系人</h2>
+      {% if contacts %}
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>姓名</th><th>联系方式</th><th>需求</th><th>操作</th></tr></thead>
+          <tbody>
+            {% for person in contacts %}
+            <tr>
+              <td>{{ person.name }}</td><td>{{ person.contact or '—' }}</td><td>{{ person.needs or '—' }}</td>
+              <td><form method="post" action="{{ url_for('web.remove_company_contact', company_id=company.id, contact_id=person.id) }}"><button class="secondary-button" type="submit">删除</button></form></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="empty-inline">尚未添加对接联系人。</p>
+      {% endif %}
+      <form class="management-form" method="post" action="{{ url_for('web.create_company_contact', company_id=company.id) }}">
+        <div class="follow-up-fields contact-fields">
+          <div><label for="contact-name">姓名</label><input id="contact-name" name="name" required></div>
+          <div><label for="contact-value">联系方式</label><input id="contact-value" name="contact"></div>
+          <div><label for="contact-needs">需求</label><input id="contact-needs" name="needs"></div>
+        </div>
+        <button class="primary-button" type="submit">添加联系人</button>
+      </form>
     </section>
 
     <p class="source-meta">最后查询：{{ company.queried_at }}</p>

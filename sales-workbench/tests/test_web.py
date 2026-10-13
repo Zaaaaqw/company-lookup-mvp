@@ -71,6 +71,7 @@ class WebTest(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn("最近查询示例公司", response.get_data(as_text=True))
+        self.assertIn("未采购", response.get_data(as_text=True))
 
     def test_valid_query_is_trimmed_and_created(self):
         response = self.client.post(
@@ -150,6 +151,11 @@ class WebTest(unittest.TestCase):
         self.assertIn("工商信息", html)
         self.assertIn("联系方式", html)
         self.assertIn("风险摘要", html)
+        self.assertIn("采购状态", html)
+        self.assertIn("采购明细", html)
+        self.assertIn("对接联系人", html)
+        self.assertIn('name="item_name"', html)
+        self.assertIn('name="contact"', html)
 
     def test_company_detail_receives_purchase_and_contact_context(self):
         company_id = upsert_company({"name": "上下文示例公司", "status": "存续"})
