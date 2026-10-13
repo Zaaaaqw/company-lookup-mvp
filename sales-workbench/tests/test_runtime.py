@@ -23,6 +23,59 @@ class RuntimeTest(unittest.TestCase):
 
         self.assertEqual(result, Path(local_app_data) / "CompanyLookupMVP")
 
+    def test_frozen_app_migrates_legacy_database_without_deleting_original(self):
+        with tempfile.TemporaryDirectory() as root:
+            root_path = Path(root)
+            legacy = root_path / "installed" / "data"
+            legacy.mkdir(parents=True)
+            legacy_db = legacy / "workbench.db"
+            legacy_db.write_bytes(b"legacy database")
+            with patch.dict(os.environ, {"LOCALAPPDATA": str(root_path / "localappdata")}):
+                with patch.object(sys, "frozen", True, create=True):
+                    result = default_data_dir(root_path / "installed" / "app")
+
+            self.assertEqual(result, root_path / "localappdata" / "CompanyLookupMVP")
+            self.assertEqual(
+                (result / "workbench.db").read_bytes(), b"legacy database"
+            )
+            self.assertEqual(legacy_db.read_bytes(), b"legacy database")
+
+    def test_frozen_app_keeps_existing_local_database(self):
+        with tempfile.TemporaryDirectory() as root:
+            root_path = Path(root)
+            legacy = root_path / "installed" / "data"
+            legacy.mkdir(parents=True)
+            (legacy / "workbench.db").write_bytes(b"legacy database")
+            target = root_path / "localappdata" / "CompanyLookupMVP"
+            target.mkdir(parents=True)
+            (target / "workbench.db").write_bytes(b"new database")
+            with patch.dict(os.environ, {"LOCALAPPDATA": str(root_path / "localappdata")}):
+                with patch.object(sys, "frozen", True, create=True):
+                    result = default_data_dir(root_path / "installed" / "app")
+
+            self.assertEqual(result, target)
+            self.assertEqual((target / "workbench.db").read_bytes(), b"new database")
+            self.assertEqual((legacy / "workbench.db").read_bytes(), b"legacy database")
+
+    def test_failed_legacy_migration_falls_back_to_legacy_directory(self):
+        with tempfile.TemporaryDirectory() as root:
+            root_path = Path(root)
+            legacy = root_path / "installed" / "data"
+            legacy.mkdir(parents=True)
+            legacy_db = legacy / "workbench.db"
+            legacy_db.write_bytes(b"legacy database")
+            with patch.dict(os.environ, {"LOCALAPPDATA": str(root_path / "localappdata")}):
+                with patch.object(sys, "frozen", True, create=True):
+                    with patch("app.shutil.copy2", side_effect=OSError("copy failed")):
+                        with self.assertWarnsRegex(UserWarning, "legacy data migration"):
+                            result = default_data_dir(root_path / "installed" / "app")
+
+            self.assertEqual(result, legacy)
+            self.assertEqual(legacy_db.read_bytes(), b"legacy database")
+            self.assertFalse(
+                (root_path / "localappdata" / "CompanyLookupMVP" / "workbench.db").exists()
+            )
+
     def test_server_is_bound_to_localhost(self):
         self.assertEqual(HOST, "127.0.0.1")
         self.assertEqual(PORT, 5123)

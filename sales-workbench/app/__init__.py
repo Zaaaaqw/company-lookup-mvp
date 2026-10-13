@@ -1,15 +1,46 @@
 import atexit
 import os
+import shutil
 import sys
+import tempfile
+import warnings
 from pathlib import Path
 from typing import Optional
 
 from flask import Flask
 
 
+def _migrate_legacy_data(legacy_dir: Path, data_dir: Path) -> Path:
+    legacy_db = legacy_dir / "workbench.db"
+    target_db = data_dir / "workbench.db"
+    if not legacy_db.is_file() or target_db.exists():
+        return data_dir
+
+    temporary_db = None
+    try:
+        data_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            dir=data_dir, prefix="workbench.db.", suffix=".migration", delete=False
+        ) as handle:
+            temporary_db = Path(handle.name)
+        shutil.copy2(legacy_db, temporary_db)
+        os.replace(temporary_db, target_db)
+    except OSError as error:
+        if temporary_db is not None:
+            temporary_db.unlink(missing_ok=True)
+        warnings.warn(
+            f"legacy data migration failed; continuing with legacy data: {error}",
+            UserWarning,
+            stacklevel=2,
+        )
+        return legacy_dir
+    return data_dir
+
+
 def default_data_dir(app_root: Path) -> Path:
     if getattr(sys, "frozen", False):
-        return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "CompanyLookupMVP"
+        data_dir = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "CompanyLookupMVP"
+        return _migrate_legacy_data(app_root.parent / "data", data_dir)
     return app_root.parent / "data"
 
 
