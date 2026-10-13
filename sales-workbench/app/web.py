@@ -10,6 +10,7 @@ from .db import (
     add_purchase_item,
     delete_company_contact,
     delete_purchase_item,
+    get_ai_analysis,
     get_ai_run,
     get_company,
     get_query,
@@ -240,6 +241,7 @@ def company_detail(company_id):
     return render_template(
         "company.html",
         company=company,
+        analysis=get_ai_analysis(company_id),
         purchase_items=list_purchase_items(company_id),
         contacts=list_company_contacts(company_id),
     )

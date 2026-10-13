@@ -69,6 +69,84 @@
       {% endif %}
     </section>
 
+    <section class="detail-section ai-analysis-section" data-company-id="{{ company.id }}">
+      <div class="section-heading ai-analysis-heading">
+        <div>
+          <p class="section-kicker">DEEPSEEK</p>
+          <h2>AI 企业理解与产品推荐</h2>
+        </div>
+        <button class="primary-button" id="generate-ai-analysis" type="button">生成 AI 分析</button>
+      </div>
+      <p class="ai-analysis-status" id="ai-analysis-status" role="status" aria-live="polite"></p>
+
+      {% if analysis %}
+      {% set result = analysis.result %}
+      <div class="ai-analysis-content">
+        <div class="ai-summary">
+          <h3>业务概述</h3>
+          <p>{{ result.get('business_summary', '') or '本次分析未提供业务概述。' }}</p>
+        </div>
+
+        <div class="ai-column">
+          <h3>潜在需求</h3>
+          {% if result.get('potential_needs') %}
+          <ul class="ai-list">
+            {% for need in result.get('potential_needs', []) %}<li>{{ need }}</li>{% endfor %}
+          </ul>
+          {% else %}
+          <p class="empty-inline">本次分析未识别出潜在需求。</p>
+          {% endif %}
+        </div>
+
+        <div class="ai-column">
+          <h3>销售建议问题</h3>
+          {% if result.get('sales_questions') %}
+          <ol class="ai-list sales-question-list">
+            {% for question in result.get('sales_questions', []) %}<li>{{ question }}</li>{% endfor %}
+          </ol>
+          {% else %}
+          <p class="empty-inline">本次分析未提供销售建议问题。</p>
+          {% endif %}
+        </div>
+
+        <div class="recommendation-block">
+          <h3>产品推荐</h3>
+          {% if result.get('recommendations') %}
+          <div class="recommendation-grid">
+            {% for recommendation in result.get('recommendations', [])[:5] %}
+            <article class="recommendation-card">
+              <div class="recommendation-title">
+                <h4>{{ recommendation.get('name', '') }}</h4>
+                <span class="soft-tag">{{ recommendation.get('category', '') }}</span>
+              </div>
+              <dl>
+                <div><dt>推荐理由</dt><dd>{{ recommendation.get('reason', '') }}</dd></div>
+                <div><dt>适用场景</dt><dd>{{ recommendation.get('scenario', '') }}</dd></div>
+              </dl>
+              {% if recommendation.get('source_url') %}
+              <a class="official-link" href="{{ recommendation.get('source_url') }}" target="_blank" rel="noreferrer">查看官方产品页</a>
+              {% endif %}
+            </article>
+            {% endfor %}
+          </div>
+          {% else %}
+          <p class="empty-inline">本次分析没有匹配到产品推荐。</p>
+          {% endif %}
+        </div>
+
+        <p class="ai-disclaimer">{{ result.get('disclaimer', '') }}</p>
+      </div>
+      {% else %}
+      <div class="ai-empty-state">
+        <h3>尚未生成 AI 分析</h3>
+        <p>点击“生成 AI 分析”，基于当前企业资料获取业务概述、潜在需求、产品推荐与销售建议问题。</p>
+        <div class="ai-empty-columns" aria-hidden="true">
+          <span>潜在需求</span><span>产品推荐</span><span>销售建议问题</span>
+        </div>
+      </div>
+      {% endif %}
+    </section>
+
     <section class="detail-section management-section">
       <h2>采购状态</h2>
       <form class="status-form" method="post" action="{{ url_for('web.update_purchase_status', company_id=company.id) }}">
@@ -146,5 +224,6 @@
 
     <p class="source-meta">最后查询：{{ company.queried_at }}</p>
   </main>
+  <script src="{{ url_for('static', filename='company.js') }}" defer></script>
 </body>
 </html>

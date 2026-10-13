@@ -15,6 +15,7 @@ from app.db import (
     init_db,
     list_company_contacts,
     list_purchase_items,
+    save_ai_analysis,
     update_ai_run,
     update_query,
     upsert_company,
@@ -462,6 +463,144 @@ class WebTest(unittest.TestCase):
         self.assertIn("对接联系人", html)
         self.assertIn('name="item_name"', html)
         self.assertIn('name="contact"', html)
+
+    def test_company_detail_renders_ai_empty_state_and_generation_control(self):
+        company_id = upsert_company({"name": "待分析示例公司", "status": "存续"})
+
+        response = self.client.get(f"/companies/{company_id}")
+        html = response.get_data(as_text=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("AI 企业理解与产品推荐", html)
+        self.assertIn("生成 AI 分析", html)
+        self.assertIn("潜在需求", html)
+        self.assertIn("销售建议问题", html)
+        self.assertIn("尚未生成 AI 分析", html)
+        self.assertIn('id="generate-ai-analysis"', html)
+        self.assertIn('id="ai-analysis-status"', html)
+        self.assertIn('src="/static/company.js"', html)
+
+    def test_company_detail_renders_latest_saved_ai_analysis_and_five_recommendations(self):
+        company_id = upsert_company({"name": "已分析示例公司", "status": "存续"})
+        recommendations = [
+            {
+                "name": f"官方产品{i}",
+                "category": f"产品类别{i}",
+                "reason": f"推荐理由{i}",
+                "scenario": f"适用场景{i}",
+                "source_url": f"https://official.example/products/{i}",
+            }
+            for i in range(1, 7)
+        ]
+        save_ai_analysis(
+            company_id,
+            "deepseek-chat",
+            {
+                "business_summary": "企业业务摘要",
+                "potential_needs": ["配电监控", "能耗治理"],
+                "recommendations": recommendations,
+                "sales_questions": ["目前如何统计能耗？", "是否计划改造配电系统？"],
+                "disclaimer": "AI 结果仅供销售准备参考。",
+            },
+        )
+
+        response = self.client.get(f"/companies/{company_id}")
+        html = response.get_data(as_text=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("企业业务摘要", html)
+        self.assertIn("配电监控", html)
+        self.assertIn("官方产品1", html)
+        self.assertIn("产品类别1", html)
+        self.assertIn("推荐理由1", html)
+        self.assertIn("适用场景1", html)
+        self.assertIn("目前如何统计能耗？", html)
+        self.assertIn("AI 结果仅供销售准备参考。", html)
+        self.assertIn(
+            'href="https://official.example/products/1" target="_blank" rel="noreferrer"',
+            html,
+        )
+        self.assertIn("官方产品5", html)
+        self.assertNotIn("官方产品6", html)
+
+    def test_company_detail_escapes_ai_generated_text(self):
+        company_id = upsert_company({"name": "转义示例公司", "status": "存续"})
+        hostile_text = '<img src=x onerror="alert(1)">'
+        save_ai_analysis(
+            company_id,
+            "deepseek-chat",
+            {
+                "business_summary": hostile_text,
+                "potential_needs": [hostile_text],
+                "recommendations": [
+                    {
+                        "name": hostile_text,
+                        "category": hostile_text,
+                        "reason": hostile_text,
+                        "scenario": hostile_text,
+                        "source_url": "https://official.example/products/1",
+                    }
+                ],
+                "sales_questions": [hostile_text],
+                "disclaimer": hostile_text,
+            },
+        )
+
+        html = self.client.get(f"/companies/{company_id}").get_data(as_text=True)
+
+        self.assertNotIn(hostile_text, html)
+        self.assertIn("&lt;img src=x onerror=&#34;alert(1)&#34;&gt;", html)
+
+    def test_failed_ai_run_does_not_hide_previous_successful_analysis(self):
+        company_id = upsert_company({"name": "保留分析示例公司", "status": "存续"})
+        save_ai_analysis(
+            company_id,
+            "deepseek-chat",
+            {
+                "business_summary": "上一版成功摘要",
+                "potential_needs": [],
+                "recommendations": [],
+                "sales_questions": [],
+                "disclaimer": "仅供参考",
+            },
+        )
+        run_id = create_ai_run(company_id)
+        update_ai_run(run_id, status="failed", error_message="本次生成失败，请稍后重试")
+
+        html = self.client.get(f"/companies/{company_id}").get_data(as_text=True)
+
+        self.assertIn("上一版成功摘要", html)
+
+    def test_company_detail_passes_latest_ai_analysis_to_template(self):
+        company_id = upsert_company({"name": "分析上下文公司", "status": "存续"})
+        save_ai_analysis(company_id, "deepseek-chat", {"business_summary": "上下文摘要"})
+
+        with patch("app.web.render_template", return_value="detail") as render_template:
+            response = self.client.get(f"/companies/{company_id}")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            render_template.call_args.kwargs["analysis"]["result"]["business_summary"],
+            "上下文摘要",
+        )
+
+    def test_company_javascript_uses_csrf_bounded_polling_and_text_only_errors(self):
+        javascript = (Path(self.app.root_path) / "static" / "company.js").read_text(
+            encoding="utf-8"
+        )
+
+        self.assertIn('meta[name="csrf-token"]', javascript)
+        self.assertIn('"X-CSRF-Token"', javascript)
+        self.assertIn("/api/companies/", javascript)
+        self.assertIn("/api/ai-analysis-runs/", javascript)
+        self.assertIn("response.ok", javascript)
+        self.assertIn("setTimeout", javascript)
+        self.assertIn("1000", javascript)
+        self.assertIn("AbortController", javascript)
+        self.assertIn("pagehide", javascript)
+        self.assertIn("error instanceof TypeError", javascript)
+        self.assertIn("textContent", javascript)
+        self.assertNotIn("innerHTML", javascript)
 
     def test_company_detail_receives_purchase_and_contact_context(self):
         company_id = upsert_company({"name": "上下文示例公司", "status": "存续"})
