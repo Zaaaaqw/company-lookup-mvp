@@ -1,9 +1,11 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 from app import create_app
 from app.db import (
+    complete_ai_analysis_run,
     create_ai_run,
     create_query,
     find_company_by_name,
@@ -216,6 +218,17 @@ class DatabaseTest(unittest.TestCase):
             get_ai_run(first_id)["error_message"], "分析失败，请稍后重试"
         )
         self.assertEqual(get_ai_run(second_id)["status"], "queued")
+
+    def test_ai_completion_rolls_back_when_commit_fails(self):
+        connection = Mock()
+        connection.execute.side_effect = [Mock(), Mock(rowcount=1)]
+        connection.commit.side_effect = RuntimeError("commit failed")
+
+        with patch("app.db.get_db", return_value=connection):
+            with self.assertRaisesRegex(RuntimeError, "commit failed"):
+                complete_ai_analysis_run(1, 2, "model", {"business_summary": "摘要"})
+
+        connection.rollback.assert_called_once_with()
 
     def test_init_db_adds_ai_tables_without_losing_existing_company(self):
         company_id = upsert_company({"name": "旧库保留公司", "status": "存续"})

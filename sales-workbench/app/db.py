@@ -375,9 +375,10 @@ def update_query(query_id: int, **fields) -> None:
     get_db().commit()
 
 
-def save_ai_analysis(company_id: int, model: str, result: dict) -> None:
-    generated_at = _now()
-    get_db().execute(
+def _upsert_ai_analysis(
+    connection: sqlite3.Connection, company_id: int, model: str, result: dict, now: str
+) -> None:
+    connection.execute(
         """INSERT INTO company_ai_analyses
            (company_id, model, result_json, generated_at)
            VALUES (?, ?, ?, ?)
@@ -385,9 +386,35 @@ def save_ai_analysis(company_id: int, model: str, result: dict) -> None:
                model = excluded.model,
                result_json = excluded.result_json,
                generated_at = excluded.generated_at""",
-        (company_id, model, json.dumps(result, ensure_ascii=False), generated_at),
+        (company_id, model, json.dumps(result, ensure_ascii=False), now),
     )
-    get_db().commit()
+
+
+def save_ai_analysis(company_id: int, model: str, result: dict) -> None:
+    connection = get_db()
+    _upsert_ai_analysis(connection, company_id, model, result, _now())
+    connection.commit()
+
+
+def complete_ai_analysis_run(
+    run_id: int, company_id: int, model: str, result: dict
+) -> None:
+    connection = get_db()
+    now = _now()
+    try:
+        _upsert_ai_analysis(connection, company_id, model, result, now)
+        cursor = connection.execute(
+            """UPDATE ai_analysis_runs
+               SET status = 'succeeded', error_message = '', updated_at = ?
+               WHERE id = ? AND company_id = ?""",
+            (now, run_id, company_id),
+        )
+        if cursor.rowcount != 1:
+            raise ValueError("AI analysis run does not match company")
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
 
 
 def get_ai_analysis(company_id: int) -> Optional[dict]:

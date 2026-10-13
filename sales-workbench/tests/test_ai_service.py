@@ -1,5 +1,6 @@
 import threading
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -8,11 +9,14 @@ from app import create_app
 from app.ai_client import ALLOWED_COMPANY_FIELDS
 from app.ai_service import AIAnalysisService
 from app.db import (
+    create_ai_run,
+    get_db,
     get_ai_analysis,
     get_ai_run,
     get_company,
     init_db,
     save_ai_analysis,
+    update_ai_run,
     upsert_company,
 )
 
@@ -135,6 +139,61 @@ class AIAnalysisServiceTest(unittest.TestCase):
         self.assertNotIn("socket", run["error_message"])
         self.assertEqual(get_ai_analysis(self.company_id)["result"], existing)
 
+    def test_succeeded_update_failure_rolls_back_analysis_then_marks_run_failed(self):
+        existing = {
+            "business_summary": "事务前摘要",
+            "potential_needs": [],
+            "recommendations": [],
+            "sales_questions": [],
+            "disclaimer": "仅供参考",
+        }
+        save_ai_analysis(self.company_id, "old-model", existing)
+        get_db().executescript(
+            """CREATE TRIGGER reject_succeeded_run
+               BEFORE UPDATE OF status ON ai_analysis_runs
+               WHEN NEW.status = 'succeeded'
+               BEGIN
+                   SELECT RAISE(FAIL, 'simulated succeeded update failure');
+               END;"""
+        )
+        get_db().commit()
+        latest = {**existing, "business_summary": "不得提交的新摘要"}
+        service = self.make_service(lambda _key, _company, _catalog: latest)
+
+        run_id = service.enqueue(self.company_id)
+        service.wait_until_idle(timeout=2)
+
+        self.assertEqual(get_ai_run(run_id)["status"], "failed")
+        self.assertEqual(get_ai_analysis(self.company_id)["result"], existing)
+
+    def test_status_write_failures_do_not_kill_the_only_worker(self):
+        result = {
+            "business_summary": "第二项成功",
+            "potential_needs": [],
+            "recommendations": [],
+            "sales_questions": [],
+            "disclaimer": "仅供参考",
+        }
+        service = self.make_service(lambda _key, _company, _catalog: result)
+        first_run = []
+        real_update = update_ai_run
+
+        def unreliable_update(run_id, **fields):
+            if not first_run:
+                first_run.append(run_id)
+            if run_id == first_run[0]:
+                raise RuntimeError("sk-secret database detail")
+            return real_update(run_id, **fields)
+
+        with patch("app.ai_service.update_ai_run", side_effect=unreliable_update):
+            failed_run_id = service.enqueue(self.company_id)
+            succeeded_run_id = service.enqueue(self.company_id)
+            service.wait_until_idle(timeout=2)
+
+        self.assertEqual(first_run, [failed_run_id])
+        self.assertEqual(get_ai_run(failed_run_id)["status"], "queued")
+        self.assertEqual(get_ai_run(succeeded_run_id)["status"], "succeeded")
+
     def test_each_enqueue_creates_a_distinct_run(self):
         service = self.make_service(lambda _key, _company, _catalog: {
             "business_summary": "摘要",
@@ -192,6 +251,145 @@ class AIAnalysisServiceTest(unittest.TestCase):
         finally:
             release.set()
             service.wait_until_idle(timeout=2)
+
+    def test_wait_until_idle_includes_a_late_task_without_exceeding_timeout(self):
+        first_started = threading.Event()
+        release_first = threading.Event()
+        second_started = threading.Event()
+        release_second = threading.Event()
+        call_count = 0
+
+        def analyzer(_api_key, _company, _catalog):
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1:
+                first_started.set()
+                release_first.wait(timeout=2)
+            else:
+                second_started.set()
+                release_second.wait(timeout=2)
+            return {
+                "business_summary": "摘要",
+                "potential_needs": [],
+                "recommendations": [],
+                "sales_questions": [],
+                "disclaimer": "仅供参考",
+            }
+
+        service = self.make_service(analyzer)
+        service.enqueue(self.company_id)
+        self.assertTrue(first_started.wait(timeout=1))
+        outcome = []
+
+        def wait_for_idle():
+            try:
+                service.wait_until_idle(timeout=0.05)
+            except Exception as error:
+                outcome.append(error)
+
+        waiter = threading.Thread(target=wait_for_idle)
+        waiter.start()
+        service.enqueue(self.company_id)
+        release_first.set()
+        self.assertTrue(second_started.wait(timeout=1))
+        waiter.join(timeout=0.5)
+        try:
+            self.assertFalse(waiter.is_alive())
+            self.assertEqual(len(outcome), 1)
+            self.assertIsInstance(outcome[0], TimeoutError)
+        finally:
+            release_second.set()
+            service.wait_until_idle(timeout=2)
+
+    def test_wait_until_idle_has_no_unbounded_join_race_at_zero_tasks(self):
+        release = threading.Event()
+
+        def analyzer(_api_key, _company, _catalog):
+            release.wait(timeout=0.2)
+            return {
+                "business_summary": "摘要",
+                "potential_needs": [],
+                "recommendations": [],
+                "sales_questions": [],
+                "disclaimer": "仅供参考",
+            }
+
+        service = self.make_service(analyzer)
+        original_join = service._queue.join
+
+        def unsafe_join_window():
+            service.enqueue(self.company_id)
+            return original_join()
+
+        started = time.monotonic()
+        try:
+            with patch.object(service._queue, "join", side_effect=unsafe_join_window):
+                service.wait_until_idle(timeout=0.02)
+            self.assertLess(time.monotonic() - started, 0.1)
+        finally:
+            release.set()
+            service.wait_until_idle(timeout=2)
+
+    def test_enqueue_after_shutdown_is_rejected_without_creating_run(self):
+        service = self.make_service(lambda _key, _company, _catalog: {})
+        service.shutdown()
+        before = get_db().execute("SELECT COUNT(*) FROM ai_analysis_runs").fetchone()[0]
+
+        with self.assertRaisesRegex(RuntimeError, "shut down"):
+            service.enqueue(self.company_id)
+
+        after = get_db().execute("SELECT COUNT(*) FROM ai_analysis_runs").fetchone()[0]
+        self.assertEqual(after, before)
+
+    def test_enqueue_and_shutdown_are_serialized_without_waiting_under_lock(self):
+        result = {
+            "business_summary": "竞态任务已处理",
+            "potential_needs": [],
+            "recommendations": [],
+            "sales_questions": [],
+            "disclaimer": "仅供参考",
+        }
+        service = self.make_service(lambda _key, _company, _catalog: result)
+        entered_create = threading.Event()
+        release_create = threading.Event()
+        shutdown_started = threading.Event()
+        run_ids = []
+        errors = []
+
+        def blocked_create(company_id):
+            entered_create.set()
+            release_create.wait(timeout=2)
+            return create_ai_run(company_id)
+
+        def enqueue_from_request_thread():
+            try:
+                with self.app.app_context():
+                    run_ids.append(service.enqueue(self.company_id))
+            except Exception as error:
+                errors.append(error)
+
+        def shutdown_service():
+            shutdown_started.set()
+            service.shutdown()
+
+        with patch("app.ai_service.create_ai_run", side_effect=blocked_create):
+            enqueue_thread = threading.Thread(target=enqueue_from_request_thread)
+            enqueue_thread.start()
+            self.assertTrue(entered_create.wait(timeout=1))
+            shutdown_thread = threading.Thread(target=shutdown_service)
+            shutdown_thread.start()
+            self.assertTrue(shutdown_started.wait(timeout=1))
+            time.sleep(0.03)
+            try:
+                self.assertTrue(shutdown_thread.is_alive())
+            finally:
+                release_create.set()
+                enqueue_thread.join(timeout=1)
+                shutdown_thread.join(timeout=2)
+
+        self.assertEqual(errors, [])
+        self.assertEqual(len(run_ids), 1)
+        self.assertEqual(get_ai_run(run_ids[0])["status"], "succeeded")
 
 
 if __name__ == "__main__":
