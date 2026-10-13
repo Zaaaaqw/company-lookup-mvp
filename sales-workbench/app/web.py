@@ -1,4 +1,5 @@
 from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, url_for
+from urllib.parse import urlsplit
 
 from .db import (
     add_company_contact,
@@ -15,6 +16,26 @@ from .db import (
 
 
 bp = Blueprint("web", __name__)
+
+
+@bp.before_app_request
+def protect_same_origin_posts():
+    if request.method != "POST":
+        return None
+    if request.headers.get("Sec-Fetch-Site", "").lower() == "cross-site":
+        abort(403)
+    origin = request.headers.get("Origin")
+    if origin:
+        parsed = urlsplit(origin)
+        if (
+            parsed.scheme.lower() != request.scheme.lower()
+            or parsed.netloc.lower() != request.host.lower()
+            or parsed.path not in {"", "/"}
+            or parsed.query
+            or parsed.fragment
+        ):
+            abort(403)
+    return None
 
 
 def _service():

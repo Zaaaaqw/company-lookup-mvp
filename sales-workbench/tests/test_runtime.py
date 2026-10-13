@@ -1,12 +1,13 @@
 import os
 import re
+import sqlite3
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from app import create_app, default_data_dir
+from app import create_app, default_browser_profile_dir, default_data_dir
 from app.__main__ import HOST, PORT, build_app
 from app.db import init_db
 
@@ -15,6 +16,26 @@ ROOT = Path(__file__).parents[1]
 
 
 class RuntimeTest(unittest.TestCase):
+    @staticmethod
+    def _create_database(path, *company_names):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        connection = sqlite3.connect(path)
+        connection.execute("CREATE TABLE companies (name TEXT NOT NULL)")
+        connection.executemany(
+            "INSERT INTO companies (name) VALUES (?)",
+            [(name,) for name in company_names],
+        )
+        connection.commit()
+        connection.close()
+
+    @staticmethod
+    def _company_names(path):
+        connection = sqlite3.connect(path)
+        try:
+            return [row[0] for row in connection.execute("SELECT name FROM companies")]
+        finally:
+            connection.close()
+
     def test_frozen_app_uses_local_app_data(self):
         with tempfile.TemporaryDirectory() as local_app_data:
             with patch.dict(os.environ, {"LOCALAPPDATA": local_app_data}):
@@ -29,33 +50,62 @@ class RuntimeTest(unittest.TestCase):
             legacy = root_path / "installed" / "data"
             legacy.mkdir(parents=True)
             legacy_db = legacy / "workbench.db"
-            legacy_db.write_bytes(b"legacy database")
+            self._create_database(legacy_db, "安装目录客户")
             with patch.dict(os.environ, {"LOCALAPPDATA": str(root_path / "localappdata")}):
                 with patch.object(sys, "frozen", True, create=True):
                     result = default_data_dir(root_path / "installed" / "_internal" / "app")
 
             self.assertEqual(result, root_path / "localappdata" / "CompanyLookupMVP")
-            self.assertEqual(
-                (result / "workbench.db").read_bytes(), b"legacy database"
+            self.assertEqual(self._company_names(result / "workbench.db"), ["安装目录客户"])
+            self.assertEqual(self._company_names(legacy_db), ["安装目录客户"])
+
+    def test_frozen_app_migrates_actual_internal_legacy_database(self):
+        with tempfile.TemporaryDirectory() as root:
+            root_path = Path(root)
+            legacy_db = root_path / "installed" / "_internal" / "data" / "workbench.db"
+            self._create_database(legacy_db, "真实旧包客户")
+
+            with patch.dict(os.environ, {"LOCALAPPDATA": str(root_path / "localappdata")}):
+                with patch.object(sys, "frozen", True, create=True):
+                    result = default_data_dir(root_path / "installed" / "_internal" / "app")
+
+            self.assertEqual(result, root_path / "localappdata" / "CompanyLookupMVP")
+            self.assertEqual(self._company_names(result / "workbench.db"), ["真实旧包客户"])
+            self.assertEqual(self._company_names(legacy_db), ["真实旧包客户"])
+
+    def test_internal_legacy_database_wins_when_both_legacy_locations_exist(self):
+        with tempfile.TemporaryDirectory() as root:
+            root_path = Path(root)
+            self._create_database(
+                root_path / "installed" / "_internal" / "data" / "workbench.db",
+                "内部目录客户",
             )
-            self.assertEqual(legacy_db.read_bytes(), b"legacy database")
+            self._create_database(
+                root_path / "installed" / "data" / "workbench.db",
+                "兼容目录客户",
+            )
+
+            with patch.dict(os.environ, {"LOCALAPPDATA": str(root_path / "localappdata")}):
+                with patch.object(sys, "frozen", True, create=True):
+                    result = default_data_dir(root_path / "installed" / "_internal" / "app")
+
+            self.assertEqual(self._company_names(result / "workbench.db"), ["内部目录客户"])
 
     def test_frozen_app_keeps_existing_local_database(self):
         with tempfile.TemporaryDirectory() as root:
             root_path = Path(root)
             legacy = root_path / "installed" / "data"
             legacy.mkdir(parents=True)
-            (legacy / "workbench.db").write_bytes(b"legacy database")
+            self._create_database(legacy / "workbench.db", "旧客户")
             target = root_path / "localappdata" / "CompanyLookupMVP"
-            target.mkdir(parents=True)
-            (target / "workbench.db").write_bytes(b"new database")
+            self._create_database(target / "workbench.db", "新客户")
             with patch.dict(os.environ, {"LOCALAPPDATA": str(root_path / "localappdata")}):
                 with patch.object(sys, "frozen", True, create=True):
                     result = default_data_dir(root_path / "installed" / "_internal" / "app")
 
             self.assertEqual(result, target)
-            self.assertEqual((target / "workbench.db").read_bytes(), b"new database")
-            self.assertEqual((legacy / "workbench.db").read_bytes(), b"legacy database")
+            self.assertEqual(self._company_names(target / "workbench.db"), ["新客户"])
+            self.assertEqual(self._company_names(legacy / "workbench.db"), ["旧客户"])
 
     def test_failed_legacy_migration_falls_back_to_legacy_directory(self):
         with tempfile.TemporaryDirectory() as root:
@@ -63,15 +113,15 @@ class RuntimeTest(unittest.TestCase):
             legacy = root_path / "installed" / "data"
             legacy.mkdir(parents=True)
             legacy_db = legacy / "workbench.db"
-            legacy_db.write_bytes(b"legacy database")
+            self._create_database(legacy_db, "旧客户")
             with patch.dict(os.environ, {"LOCALAPPDATA": str(root_path / "localappdata")}):
                 with patch.object(sys, "frozen", True, create=True):
-                    with patch("app.shutil.copy2", side_effect=OSError("copy failed")):
+                    with patch("app._backup_database", side_effect=sqlite3.Error("backup failed")):
                         with self.assertWarnsRegex(UserWarning, "legacy data migration"):
                             result = default_data_dir(root_path / "installed" / "_internal" / "app")
 
             self.assertEqual(result, legacy)
-            self.assertEqual(legacy_db.read_bytes(), b"legacy database")
+            self.assertEqual(self._company_names(legacy_db), ["旧客户"])
             self.assertFalse(
                 (root_path / "localappdata" / "CompanyLookupMVP" / "workbench.db").exists()
             )
@@ -85,27 +135,93 @@ class RuntimeTest(unittest.TestCase):
             root_path = Path(root)
             legacy = root_path / "installed" / "data"
             legacy.mkdir(parents=True)
-            (legacy / "workbench.db").write_bytes(b"legacy database")
+            self._create_database(legacy / "workbench.db", "旧客户")
             target = root_path / "localappdata" / "CompanyLookupMVP"
 
             def race_at_install(temp_path, target_path):
-                target_path.write_bytes(b"new database")
+                self._create_database(target_path, "竞态新客户")
                 raise FileExistsError(target_path)
 
             with patch.dict(os.environ, {"LOCALAPPDATA": str(root_path / "localappdata")}):
                 with patch.object(sys, "frozen", True, create=True):
                     with patch("app.os.link", side_effect=race_at_install):
-                        with self.assertWarnsRegex(UserWarning, "legacy data migration"):
-                            result = default_data_dir(
-                                root_path / "installed" / "_internal" / "app"
-                            )
+                        result = default_data_dir(
+                            root_path / "installed" / "_internal" / "app"
+                        )
 
-            self.assertEqual(result, legacy)
-            self.assertEqual((target / "workbench.db").read_bytes(), b"new database")
+            self.assertEqual(result, target)
+            self.assertEqual(self._company_names(target / "workbench.db"), ["竞态新客户"])
             self.assertEqual(
                 list(target.glob("*.migration")),
                 [],
             )
+
+    def test_migration_backup_captures_committed_wal_view_only(self):
+        with tempfile.TemporaryDirectory() as root:
+            root_path = Path(root)
+            legacy_db = root_path / "installed" / "_internal" / "data" / "workbench.db"
+            legacy_db.parent.mkdir(parents=True)
+            writer = sqlite3.connect(legacy_db)
+            writer.execute("PRAGMA journal_mode=WAL")
+            writer.execute("CREATE TABLE companies (name TEXT NOT NULL)")
+            writer.execute("INSERT INTO companies VALUES ('已提交客户')")
+            writer.commit()
+            writer.execute("INSERT INTO companies VALUES ('未提交客户')")
+            try:
+                with patch.dict(os.environ, {"LOCALAPPDATA": str(root_path / "localappdata")}):
+                    with patch.object(sys, "frozen", True, create=True):
+                        result = default_data_dir(
+                            root_path / "installed" / "_internal" / "app"
+                        )
+            finally:
+                writer.rollback()
+                writer.close()
+
+            self.assertEqual(self._company_names(result / "workbench.db"), ["已提交客户"])
+
+    def test_frozen_app_keeps_actual_legacy_profile_when_new_profile_is_absent(self):
+        with tempfile.TemporaryDirectory() as root:
+            root_path = Path(root)
+            old_profile = root_path / "installed" / "_internal" / "data" / "browser-profile"
+            old_profile.mkdir(parents=True)
+            (old_profile / "Login Data").write_text("session", encoding="utf-8")
+            new_data = root_path / "localappdata" / "CompanyLookupMVP"
+
+            with patch.object(sys, "frozen", True, create=True):
+                result = default_browser_profile_dir(
+                    root_path / "installed" / "_internal" / "app", new_data
+                )
+
+            self.assertEqual(result, old_profile)
+
+    def test_frozen_app_prefers_existing_new_profile_without_overwriting_it(self):
+        with tempfile.TemporaryDirectory() as root:
+            root_path = Path(root)
+            old_profile = root_path / "installed" / "_internal" / "data" / "browser-profile"
+            old_profile.mkdir(parents=True)
+            new_profile = root_path / "localappdata" / "CompanyLookupMVP" / "browser-profile"
+            new_profile.mkdir(parents=True)
+
+            with patch.object(sys, "frozen", True, create=True):
+                result = default_browser_profile_dir(
+                    root_path / "installed" / "_internal" / "app", new_profile.parent
+                )
+
+            self.assertEqual(result, new_profile)
+
+    def test_provider_receives_profile_path_independent_from_data_dir(self):
+        root = Path(tempfile.gettempdir()) / "runtime-profile-selection"
+        data_dir = root / "new-data"
+        profile_dir = root / "legacy-profile"
+        provider = Mock()
+        service = Mock()
+        with patch("app.default_data_dir", return_value=data_dir):
+            with patch("app.default_browser_profile_dir", return_value=profile_dir):
+                with patch("app.provider.EnterpriseProvider", return_value=provider) as provider_type:
+                    with patch("app.query_service.QueryService", return_value=service):
+                        create_app()
+
+        provider_type.assert_called_once_with(profile_dir, data_dir / "diagnostics")
 
     def test_server_is_bound_to_localhost(self):
         self.assertEqual(HOST, "127.0.0.1")
@@ -125,6 +241,17 @@ class RuntimeTest(unittest.TestCase):
         self.assertIn("browser-profile/", rules)
         self.assertIn("diagnostics/", rules)
         self.assertIn(".venv/", rules)
+
+    def test_readme_distinguishes_source_and_installed_runtime_paths(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+
+        self.assertIn("源码版运行目录", readme)
+        self.assertIn("`data/workbench.db`", readme)
+        self.assertIn("Windows 安装版", readme)
+        self.assertIn("`%LOCALAPPDATA%\\CompanyLookupMVP\\workbench.db`", readme)
+        self.assertIn("`%LOCALAPPDATA%\\CompanyLookupMVP\\browser-profile\\`", readme)
+        self.assertIn("`%LOCALAPPDATA%\\CompanyLookupMVP\\diagnostics\\`", readme)
+        self.assertIn("`<安装目录>\\_internal\\data\\browser-profile\\`", readme)
 
     def test_tracked_source_contains_no_literal_credentials(self):
         suspicious_password = re.compile(

@@ -132,6 +132,63 @@ class WebTest(unittest.TestCase):
         self.assertEqual(response.status_code, 202)
         self.assertEqual(self.service.login_calls, 1)
 
+    def test_cross_site_header_rejects_every_state_changing_post_without_mutation(self):
+        company_id = upsert_company({"name": "跨站防护公司", "status": "存续"})
+        item_id = add_purchase_item(company_id, {"item_name": "保留电表"})
+        contact_id = add_company_contact(company_id, {"name": "保留联系人"})
+        cross_site = {"Sec-Fetch-Site": "cross-site"}
+        requests = [
+            ("/api/queries", {"json": {"query": "不得创建"}}),
+            ("/api/queries/1/select", {"json": {"candidate_index": 0}}),
+            ("/api/queries/1/retry", {}),
+            ("/api/login", {}),
+            (
+                f"/companies/{company_id}/purchase-status",
+                {"data": {"purchase_status": "已采购"}},
+            ),
+            (
+                f"/companies/{company_id}/purchase-items",
+                {"data": {"item_name": "不得新增"}},
+            ),
+            (f"/companies/{company_id}/purchase-items/{item_id}/delete", {}),
+            (
+                f"/companies/{company_id}/contacts",
+                {"data": {"name": "不得新增"}},
+            ),
+            (f"/companies/{company_id}/contacts/{contact_id}/delete", {}),
+        ]
+
+        for path, kwargs in requests:
+            with self.subTest(path=path):
+                response = self.client.post(path, headers=cross_site, **kwargs)
+                self.assertEqual(response.status_code, 403)
+
+        self.assertEqual(self.service.enqueue_calls, [])
+        self.assertEqual(self.service.choose_calls, [])
+        self.assertEqual(self.service.retry_calls, [])
+        self.assertEqual(self.service.login_calls, 0)
+        self.assertEqual(get_company(company_id)["purchase_status"], "未采购")
+        self.assertEqual([item["id"] for item in list_purchase_items(company_id)], [item_id])
+        self.assertEqual(
+            [contact["id"] for contact in list_company_contacts(company_id)], [contact_id]
+        )
+
+    def test_mismatched_origin_is_rejected_and_same_origin_is_accepted(self):
+        rejected = self.client.post(
+            "/api/queries",
+            json={"query": "跨来源请求"},
+            headers={"Origin": "https://attacker.invalid"},
+        )
+        accepted = self.client.post(
+            "/api/queries",
+            json={"query": "同来源请求"},
+            headers={"Origin": "http://localhost"},
+        )
+
+        self.assertEqual(rejected.status_code, 403)
+        self.assertEqual(accepted.status_code, 202)
+        self.assertEqual(self.service.enqueue_calls, [("同来源请求", False)])
+
     def test_company_detail_renders_groups(self):
         company_id = upsert_company(
             {
