@@ -102,4 +102,8 @@ if (analysisSection) {
     clearTimeout(pollTimer);
     if (requestController) requestController.abort();
   });
+
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) location.reload();
+  });
 }

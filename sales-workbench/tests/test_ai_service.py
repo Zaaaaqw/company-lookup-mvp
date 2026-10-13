@@ -139,6 +139,11 @@ class AIAnalysisServiceTest(unittest.TestCase):
         self.assertNotIn("socket", run["error_message"])
         self.assertEqual(get_ai_analysis(self.company_id)["result"], existing)
 
+        retry_run_id = service.enqueue(self.company_id)
+        service.wait_until_idle(timeout=2)
+        self.assertNotEqual(retry_run_id, run_id)
+        self.assertEqual(get_ai_run(retry_run_id)["status"], "failed")
+
     def test_succeeded_update_failure_rolls_back_analysis_then_marks_run_failed(self):
         existing = {
             "business_summary": "事务前摘要",
@@ -167,6 +172,7 @@ class AIAnalysisServiceTest(unittest.TestCase):
         self.assertEqual(get_ai_analysis(self.company_id)["result"], existing)
 
     def test_status_write_failures_do_not_kill_the_only_worker(self):
+        other_company_id = upsert_company({"name": "另一家分析公司"})
         result = {
             "business_summary": "第二项成功",
             "potential_needs": [],
@@ -187,29 +193,109 @@ class AIAnalysisServiceTest(unittest.TestCase):
 
         with patch("app.ai_service.update_ai_run", side_effect=unreliable_update):
             failed_run_id = service.enqueue(self.company_id)
-            succeeded_run_id = service.enqueue(self.company_id)
+            succeeded_run_id = service.enqueue(other_company_id)
             service.wait_until_idle(timeout=2)
 
         self.assertEqual(first_run, [failed_run_id])
         self.assertEqual(get_ai_run(failed_run_id)["status"], "queued")
         self.assertEqual(get_ai_run(succeeded_run_id)["status"], "succeeded")
 
-    def test_each_enqueue_creates_a_distinct_run(self):
-        service = self.make_service(lambda _key, _company, _catalog: {
-            "business_summary": "摘要",
-            "potential_needs": [],
-            "recommendations": [],
-            "sales_questions": [],
-            "disclaimer": "仅供参考",
-        })
+        retry_run_id = service.enqueue(self.company_id)
+        service.wait_until_idle(timeout=2)
+        self.assertNotEqual(retry_run_id, failed_run_id)
+        self.assertEqual(get_ai_run(retry_run_id)["status"], "succeeded")
+
+    def test_concurrent_enqueue_for_same_company_coalesces_to_one_run(self):
+        started = threading.Event()
+        release = threading.Event()
+        analyzer_calls = []
+
+        def analyzer(_key, company, _catalog):
+            analyzer_calls.append(company["name"])
+            started.set()
+            release.wait(timeout=2)
+            return {
+                "business_summary": "摘要",
+                "potential_needs": [],
+                "recommendations": [],
+                "sales_questions": [],
+                "disclaimer": "仅供参考",
+            }
+
+        service = self.make_service(analyzer)
+        first_id = service.enqueue(self.company_id)
+        self.assertTrue(started.wait(timeout=1))
+        self.assertEqual(service.enqueue(self.company_id), first_id)
+        run_ids = []
+
+        def enqueue_again():
+            with self.app.app_context():
+                run_ids.append(service.enqueue(self.company_id))
+
+        threads = [threading.Thread(target=enqueue_again) for _ in range(6)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=1)
+        try:
+            self.assertTrue(all(not thread.is_alive() for thread in threads))
+            self.assertEqual(run_ids, [first_id] * 6)
+            count = get_db().execute(
+                "SELECT COUNT(*) FROM ai_analysis_runs WHERE company_id = ?",
+                (self.company_id,),
+            ).fetchone()[0]
+            self.assertEqual(count, 1)
+        finally:
+            release.set()
+            service.wait_until_idle(timeout=2)
+
+        self.assertEqual(analyzer_calls, ["分析示例公司"])
+
+    def test_different_companies_have_independent_active_runs(self):
+        other_company_id = upsert_company({"name": "独立分析公司"})
+        analyzed = []
+
+        def analyzer(_key, company, _catalog):
+            analyzed.append(company["name"])
+            return {
+                "business_summary": "摘要",
+                "potential_needs": [],
+                "recommendations": [],
+                "sales_questions": [],
+                "disclaimer": "仅供参考",
+            }
+
+        service = self.make_service(analyzer)
 
         first_id = service.enqueue(self.company_id)
+        second_id = service.enqueue(other_company_id)
+        service.wait_until_idle(timeout=2)
+
+        self.assertNotEqual(first_id, second_id)
+        self.assertCountEqual(analyzed, ["分析示例公司", "独立分析公司"])
+
+    def test_terminal_run_is_released_and_next_enqueue_creates_new_run(self):
+        analyzer_calls = []
+
+        def analyzer(_key, _company, _catalog):
+            analyzer_calls.append(True)
+            return {
+                "business_summary": "摘要",
+                "potential_needs": [],
+                "recommendations": [],
+                "sales_questions": [],
+                "disclaimer": "仅供参考",
+            }
+
+        service = self.make_service(analyzer)
+
+        first_id = service.enqueue(self.company_id)
+        service.wait_until_idle(timeout=2)
         second_id = service.enqueue(self.company_id)
         service.wait_until_idle(timeout=2)
 
         self.assertNotEqual(first_id, second_id)
-        self.assertEqual(get_ai_run(first_id)["status"], "succeeded")
-        self.assertEqual(get_ai_run(second_id)["status"], "succeeded")
+        self.assertEqual(analyzer_calls, [True, True])
 
     def test_default_dependencies_are_resolved_when_service_is_created(self):
         result = {
@@ -253,6 +339,7 @@ class AIAnalysisServiceTest(unittest.TestCase):
             service.wait_until_idle(timeout=2)
 
     def test_wait_until_idle_includes_a_late_task_without_exceeding_timeout(self):
+        other_company_id = upsert_company({"name": "稍后分析公司"})
         first_started = threading.Event()
         release_first = threading.Event()
         second_started = threading.Event()
@@ -289,7 +376,7 @@ class AIAnalysisServiceTest(unittest.TestCase):
 
         waiter = threading.Thread(target=wait_for_idle)
         waiter.start()
-        service.enqueue(self.company_id)
+        service.enqueue(other_company_id)
         release_first.set()
         self.assertTrue(second_started.wait(timeout=1))
         waiter.join(timeout=0.5)

@@ -32,6 +32,7 @@ class AIAnalysisService:
         self._queue = queue.Queue()
         self._stopping = threading.Event()
         self._lifecycle_lock = threading.Lock()
+        self._active_runs = {}
         self._thread = threading.Thread(
             target=self._worker, name="company-ai-analysis", daemon=True
         )
@@ -41,7 +42,11 @@ class AIAnalysisService:
         with self._lifecycle_lock:
             if self._stopping.is_set():
                 raise RuntimeError("AI analysis service is shut down")
+            active_run_id = self._active_runs.get(company_id)
+            if active_run_id is not None:
+                return active_run_id
             run_id = create_ai_run(company_id)
+            self._active_runs[company_id] = run_id
             self._queue.put((run_id, company_id))
         return run_id
 
@@ -74,6 +79,10 @@ class AIAnalysisService:
                         self._analyze(run_id, company_id)
                 except Exception:
                     pass
+                finally:
+                    with self._lifecycle_lock:
+                        if self._active_runs.get(company_id) == run_id:
+                            self._active_runs.pop(company_id)
             finally:
                 self._queue.task_done()
 
