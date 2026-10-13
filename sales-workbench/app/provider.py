@@ -1,7 +1,7 @@
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
-from urllib.parse import urljoin
+from urllib.parse import quote, urljoin
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
@@ -25,7 +25,7 @@ class EnterpriseProvider:
     HOME_URL = "https://www.qixin.com/"
     LOGIN_URL = "https://www.qixin.com/auth/login"
 
-    def __init__(self, profile_dir: Path, diagnostics_dir: Path, headless: bool = True):
+    def __init__(self, profile_dir: Path, diagnostics_dir: Path, headless: bool = False):
         self.profile_dir = Path(profile_dir)
         self.diagnostics_dir = Path(diagnostics_dir)
         self.headless = headless
@@ -40,14 +40,15 @@ class EnterpriseProvider:
         self._playwright = sync_playwright().start()
         self._context = self._playwright.chromium.launch_persistent_context(
             user_data_dir=str(self.profile_dir),
-            channel="chrome",
+            channel="msedge",
             headless=requested_headless,
             viewport={"width": 1440, "height": 960},
         )
         return self._context
 
     def _new_page(self):
-        return self._ensure_context().new_page()
+        context = self._ensure_context()
+        return context.pages[0] if context.pages else context.new_page()
 
     def _check_auth(self, page) -> None:
         url = page.url.lower()
@@ -66,20 +67,13 @@ class EnterpriseProvider:
 
     def search(self, query: str) -> list:
         page = self._new_page()
-        stage = "打开首页"
+        stage = "打开搜索结果"
         try:
-            page.goto(self.HOME_URL, wait_until="commit", timeout=30000)
+            search_url = urljoin(self.HOME_URL, f"/search?key={quote(query, safe='')}")
+            page.goto(search_url, wait_until="commit", timeout=30000)
             stage = "检查登录状态"
             self._check_auth(page)
-            stage = "等待搜索框"
-            search = page.locator('input[placeholder*="企业名称"]:visible').first
-            search.wait_for(state="visible", timeout=30000)
-            search.fill(query)
-            page.wait_for_timeout(500)
-            stage = "提交搜索"
-            search.locator("xpath=..").locator(".search-btn").click()
             stage = "等待结果页"
-            page.wait_for_url("**/search?**", wait_until="commit", timeout=30000)
             page.locator('a[href*="/company/"]:visible').first.wait_for(
                 state="visible", timeout=30000
             )
@@ -99,8 +93,6 @@ class EnterpriseProvider:
         except Exception:
             self._save_diagnostic(page, "search")
             raise
-        finally:
-            page.close()
 
     def fetch_details(self, url: str) -> dict:
         page = self._new_page()
@@ -119,8 +111,6 @@ class EnterpriseProvider:
         except Exception:
             self._save_diagnostic(page, "detail")
             raise
-        finally:
-            page.close()
 
     def open_login(self) -> None:
         self.close()

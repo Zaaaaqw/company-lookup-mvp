@@ -25,6 +25,34 @@ class ProviderTest(unittest.TestCase):
         with self.assertRaises(ProviderNeedsLogin):
             self.provider._check_auth(page)
 
+    def test_browser_context_uses_visible_edge(self):
+        playwright = Mock()
+        context = Mock()
+        playwright.chromium.launch_persistent_context.return_value = context
+        manager = Mock()
+        manager.start.return_value = playwright
+
+        with patch("app.provider.sync_playwright", return_value=manager):
+            result = self.provider._ensure_context()
+
+        self.assertIs(result, context)
+        playwright.chromium.launch_persistent_context.assert_called_once_with(
+            user_data_dir=str(self.provider.profile_dir),
+            channel="msedge",
+            headless=False,
+            viewport={"width": 1440, "height": 960},
+        )
+
+    def test_new_page_reuses_the_visible_browser_tab(self):
+        visible_page = Mock()
+        context = Mock(pages=[visible_page])
+
+        with patch.object(self.provider, "_ensure_context", return_value=context):
+            result = self.provider._new_page()
+
+        self.assertIs(result, visible_page)
+        context.new_page.assert_not_called()
+
     def test_verification_page_requires_login(self):
         page = Mock(url="https://example.invalid/search")
         page.locator.return_value.inner_text.return_value = "请完成安全验证"
@@ -37,32 +65,21 @@ class ProviderTest(unittest.TestCase):
         page.goto.side_effect = PlaywrightTimeoutError("timeout")
 
         with patch.object(self.provider, "_new_page", return_value=page):
-            with self.assertRaisesRegex(ProviderTimeout, "打开首页"):
+            with self.assertRaisesRegex(ProviderTimeout, "打开搜索结果"):
                 self.provider.search("示例公司")
 
         page.screenshot.assert_called_once()
-        page.close.assert_called_once()
+        page.close.assert_not_called()
 
-    def test_search_uses_visible_company_input_and_waits_for_results(self):
+    def test_search_opens_encoded_results_url_and_waits_for_results(self):
         page = Mock(url="https://www.qixin.com/")
         body = Mock()
         body.inner_text.return_value = "企业信息调查专家"
-        search = Mock()
-        search_bar = Mock()
-        button = Mock()
-        old_button = Mock(first=Mock())
         result_link = Mock()
-        search.locator.return_value = search_bar
-        search_bar.locator.return_value = button
-
-        def locator(selector):
-            return {
-                "body": body,
-                'input[placeholder*="企业名称"]:visible': Mock(first=search),
-                'a[href*="/company/"]:visible': Mock(first=result_link),
-            }.get(selector, old_button)
-
-        page.locator.side_effect = locator
+        page.locator.side_effect = lambda selector: {
+            "body": body,
+            'a[href*="/company/"]:visible': Mock(first=result_link),
+        }.get(selector, Mock(first=Mock()))
         candidate = {"name": "示例公司", "url": "/company/1"}
         with patch.object(self.provider, "_new_page", return_value=page):
             with patch("app.provider.parse_search_results", return_value=[candidate]):
@@ -70,18 +87,12 @@ class ProviderTest(unittest.TestCase):
 
         self.assertEqual(result, [candidate])
         page.goto.assert_called_once_with(
-            self.provider.HOME_URL, wait_until="commit", timeout=30000
-        )
-        search.wait_for.assert_called_once_with(state="visible", timeout=30000)
-        search.fill.assert_called_once_with("示例公司")
-        page.wait_for_timeout.assert_called_once_with(500)
-        search.locator.assert_called_once_with("xpath=..")
-        search_bar.locator.assert_called_once_with(".search-btn")
-        button.click.assert_called_once()
-        page.wait_for_url.assert_called_once_with(
-            "**/search?**", wait_until="commit", timeout=30000
+            "https://www.qixin.com/search?key=%E7%A4%BA%E4%BE%8B%E5%85%AC%E5%8F%B8",
+            wait_until="commit",
+            timeout=30000,
         )
         result_link.wait_for.assert_called_once_with(state="visible", timeout=30000)
+        page.close.assert_not_called()
 
     def test_unexpected_failure_saves_diagnostic_screenshot(self):
         page = Mock(url="https://example.invalid/search")
@@ -116,6 +127,7 @@ class ProviderTest(unittest.TestCase):
         )
         page.locator.assert_any_call('text=/^[0-9A-Z]{18}$/')
         core_field.wait_for.assert_called_once_with(state="visible", timeout=30000)
+        page.close.assert_not_called()
 
     def test_close_releases_context_and_playwright(self):
         context = Mock()

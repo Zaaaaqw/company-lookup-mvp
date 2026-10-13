@@ -1,8 +1,12 @@
+import os
 import re
+import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from app import create_app
+from app import create_app, default_data_dir
 from app.__main__ import HOST, PORT, build_app
 from app.db import init_db
 
@@ -11,6 +15,14 @@ ROOT = Path(__file__).parents[1]
 
 
 class RuntimeTest(unittest.TestCase):
+    def test_frozen_app_uses_local_app_data(self):
+        with tempfile.TemporaryDirectory() as local_app_data:
+            with patch.dict(os.environ, {"LOCALAPPDATA": local_app_data}):
+                with patch.object(sys, "frozen", True, create=True):
+                    result = default_data_dir(Path("C:/installed/app"))
+
+        self.assertEqual(result, Path(local_app_data) / "CompanyLookupMVP")
+
     def test_server_is_bound_to_localhost(self):
         self.assertEqual(HOST, "127.0.0.1")
         self.assertEqual(PORT, 5123)
@@ -37,7 +49,10 @@ class RuntimeTest(unittest.TestCase):
         mainland_mobile = re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)")
         checked = []
         for path in ROOT.rglob("*"):
-            if not path.is_file() or any(part in {".venv", "data", "__pycache__"} for part in path.parts):
+            if not path.is_file() or any(
+                part in {".venv", ".buildvenv", "data", "__pycache__"}
+                for part in path.parts
+            ):
                 continue
             if path.suffix.lower() not in {".py", ".html", ".css", ".js", ".md", ".bat", ".txt"}:
                 continue

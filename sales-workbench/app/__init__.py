@@ -1,15 +1,24 @@
 import atexit
+import os
+import sys
 from pathlib import Path
 from typing import Optional
 
 from flask import Flask
 
 
+def default_data_dir(app_root: Path) -> Path:
+    if getattr(sys, "frozen", False):
+        return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "CompanyLookupMVP"
+    return app_root.parent / "data"
+
+
 def create_app(config: Optional[dict] = None) -> Flask:
     app = Flask(__name__)
+    data_dir = default_data_dir(Path(app.root_path))
     app.config.from_mapping(
-        DATABASE=str(Path(app.root_path).parent / "data" / "workbench.db"),
-        DATA_DIR=str(Path(app.root_path).parent / "data"),
+        DATABASE=str(data_dir / "workbench.db"),
+        DATA_DIR=str(data_dir),
     )
     if config:
         app.config.update(config)

@@ -11,7 +11,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-本机需要安装 Google Chrome。登录状态、客户数据库和失败诊断图均保存在 `data/`，该目录不会进入 Git。
+本机需要安装 Microsoft Edge。登录状态、客户数据库和失败诊断图均保存在 `data/`，该目录不会进入 Git。
 
 ## 启动
 
@@ -27,11 +27,15 @@ http://127.0.0.1:5123/
 
 1. 输入公司名称并点击“查询企业”。
 2. 页面提示登录时点击“打开登录页面”。
-3. 在打开的 Chrome 中手动完成登录或验证。
+3. 在打开的 Microsoft Edge 中手动完成登录或验证。
 4. 返回工作台点击“登录完成后重试”。
 5. 有同名企业时，选择正确企业后进入客户详情。
 
 系统不保存账号密码。浏览器登录状态位于 `data/browser-profile/`，请像保护登录账号一样保护该目录。
+
+## Windows 安装包
+
+双击最新的 `企业客户查询工作台-Setup-<版本号>.exe` 覆盖安装。
 
 ## 测试
 
