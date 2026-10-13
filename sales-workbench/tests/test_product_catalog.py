@@ -50,6 +50,10 @@ class ProductCatalogTest(unittest.TestCase):
         indexed = catalog_by_name()
 
         self.assertTrue(REQUIRED_NAMES.issubset(indexed))
+        self.assertEqual(
+            indexed["Acrel-5000建筑能耗分析管理系统"]["source_url"],
+            "https://www.acrel.cn/dxal/?id=190&type=detail",
+        )
         self.assertEqual(len(indexed), len(products))
         for product in products:
             self.assertEqual(indexed[product["name"]], product)
