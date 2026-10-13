@@ -1,5 +1,5 @@
 #define AppName "企业客户查询工作台"
-#define AppVersion "0.1.3"
+#define AppVersion "0.2.0"
 #define AppExeName "CompanyLookupMVP.exe"
 
 [Setup]
@@ -13,7 +13,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\release
-OutputBaseFilename=企业客户查询工作台-Setup-0.1.3
+OutputBaseFilename=企业客户查询工作台-Setup-0.2.0
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

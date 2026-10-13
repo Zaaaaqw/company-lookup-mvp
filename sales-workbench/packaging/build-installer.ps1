@@ -32,4 +32,4 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & $iscc (Join-Path $PSScriptRoot "CompanyLookupMVP.iss")
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-Get-Item (Join-Path $root "release\企业客户查询工作台-Setup-0.1.3.exe")
+Get-Item (Join-Path $root "release\企业客户查询工作台-Setup-0.2.0.exe")
