@@ -227,6 +227,32 @@ class WebTest(unittest.TestCase):
         self.assertEqual(item_response.status_code, 400)
         self.assertEqual(contact_response.status_code, 400)
 
+    def test_invalid_purchase_status_is_rejected_without_changing_company(self):
+        company_id = upsert_company({"name": "状态校验示例公司", "status": "存续"})
+        initial_status = get_company(company_id)["purchase_status"]
+
+        response = self.client.post(
+            f"/companies/{company_id}/purchase-status",
+            data={"purchase_status": "  未知状态  "},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(get_company(company_id)["purchase_status"], initial_status)
+
+    def test_follow_up_routes_return_404_for_missing_company(self):
+        missing_company_id = 999
+
+        write_response = self.client.post(
+            f"/companies/{missing_company_id}/purchase-items",
+            data={"item_name": "电表"},
+        )
+        delete_response = self.client.post(
+            f"/companies/{missing_company_id}/contacts/1/delete"
+        )
+
+        self.assertEqual(write_response.status_code, 404)
+        self.assertEqual(delete_response.status_code, 404)
+
     def test_follow_up_deletes_require_matching_company_and_record_ids(self):
         company_id = upsert_company({"name": "删除示例公司", "status": "存续"})
         other_company_id = upsert_company({"name": "其他示例公司", "status": "存续"})
