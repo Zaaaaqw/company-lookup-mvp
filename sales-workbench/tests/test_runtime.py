@@ -32,7 +32,7 @@ class RuntimeTest(unittest.TestCase):
             legacy_db.write_bytes(b"legacy database")
             with patch.dict(os.environ, {"LOCALAPPDATA": str(root_path / "localappdata")}):
                 with patch.object(sys, "frozen", True, create=True):
-                    result = default_data_dir(root_path / "installed" / "app")
+                    result = default_data_dir(root_path / "installed" / "_internal" / "app")
 
             self.assertEqual(result, root_path / "localappdata" / "CompanyLookupMVP")
             self.assertEqual(
@@ -51,7 +51,7 @@ class RuntimeTest(unittest.TestCase):
             (target / "workbench.db").write_bytes(b"new database")
             with patch.dict(os.environ, {"LOCALAPPDATA": str(root_path / "localappdata")}):
                 with patch.object(sys, "frozen", True, create=True):
-                    result = default_data_dir(root_path / "installed" / "app")
+                    result = default_data_dir(root_path / "installed" / "_internal" / "app")
 
             self.assertEqual(result, target)
             self.assertEqual((target / "workbench.db").read_bytes(), b"new database")
@@ -68,12 +68,43 @@ class RuntimeTest(unittest.TestCase):
                 with patch.object(sys, "frozen", True, create=True):
                     with patch("app.shutil.copy2", side_effect=OSError("copy failed")):
                         with self.assertWarnsRegex(UserWarning, "legacy data migration"):
-                            result = default_data_dir(root_path / "installed" / "app")
+                            result = default_data_dir(root_path / "installed" / "_internal" / "app")
 
             self.assertEqual(result, legacy)
             self.assertEqual(legacy_db.read_bytes(), b"legacy database")
             self.assertFalse(
                 (root_path / "localappdata" / "CompanyLookupMVP" / "workbench.db").exists()
+            )
+            self.assertEqual(
+                list((root_path / "localappdata" / "CompanyLookupMVP").glob("*.migration")),
+                [],
+            )
+
+    def test_racing_new_database_is_never_overwritten(self):
+        with tempfile.TemporaryDirectory() as root:
+            root_path = Path(root)
+            legacy = root_path / "installed" / "data"
+            legacy.mkdir(parents=True)
+            (legacy / "workbench.db").write_bytes(b"legacy database")
+            target = root_path / "localappdata" / "CompanyLookupMVP"
+
+            def race_at_install(temp_path, target_path):
+                target_path.write_bytes(b"new database")
+                raise FileExistsError(target_path)
+
+            with patch.dict(os.environ, {"LOCALAPPDATA": str(root_path / "localappdata")}):
+                with patch.object(sys, "frozen", True, create=True):
+                    with patch("app.os.link", side_effect=race_at_install):
+                        with self.assertWarnsRegex(UserWarning, "legacy data migration"):
+                            result = default_data_dir(
+                                root_path / "installed" / "_internal" / "app"
+                            )
+
+            self.assertEqual(result, legacy)
+            self.assertEqual((target / "workbench.db").read_bytes(), b"new database")
+            self.assertEqual(
+                list(target.glob("*.migration")),
+                [],
             )
 
     def test_server_is_bound_to_localhost(self):

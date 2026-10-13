@@ -24,7 +24,8 @@ def _migrate_legacy_data(legacy_dir: Path, data_dir: Path) -> Path:
         ) as handle:
             temporary_db = Path(handle.name)
         shutil.copy2(legacy_db, temporary_db)
-        os.replace(temporary_db, target_db)
+        os.link(temporary_db, target_db)
+        temporary_db.unlink()
     except OSError as error:
         if temporary_db is not None:
             temporary_db.unlink(missing_ok=True)
@@ -40,7 +41,8 @@ def _migrate_legacy_data(legacy_dir: Path, data_dir: Path) -> Path:
 def default_data_dir(app_root: Path) -> Path:
     if getattr(sys, "frozen", False):
         data_dir = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "CompanyLookupMVP"
-        return _migrate_legacy_data(app_root.parent / "data", data_dir)
+        install_root = app_root.parent.parent if app_root.parent.name == "_internal" else app_root.parent
+        return _migrate_legacy_data(install_root / "data", data_dir)
     return app_root.parent / "data"
 
 
