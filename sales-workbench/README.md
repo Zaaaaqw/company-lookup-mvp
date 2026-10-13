@@ -11,7 +11,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-本机需要安装 Microsoft Edge。登录状态、客户数据库和失败诊断图均保存在 `data/`，该目录不会进入 Git。
+本机需要安装 Microsoft Edge。浏览器登录状态和失败诊断图保存在 `data/`，该目录不会进入 Git；采购记录和联系人数据保存在 `%LOCALAPPDATA%\CompanyLookupMVP\workbench.db`。
 
 ## 启动
 
@@ -39,7 +39,7 @@ http://127.0.0.1:5123/
 
 ## 本地销售记录
 
-采购记录和联系人数据保存在 `%LOCALAPPDATA%\\CompanyLookupMVP\\workbench.db`，安装包升级后会保留。该数据只用于本地客户跟进，不会发送给企业信息来源。
+采购记录和联系人数据保存在 `%LOCALAPPDATA%\CompanyLookupMVP\workbench.db`，安装包升级后会保留。该数据只用于本地客户跟进，不会发送给企业信息来源。
 
 ## 测试
 
