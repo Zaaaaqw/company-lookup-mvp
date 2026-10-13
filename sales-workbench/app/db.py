@@ -38,6 +38,7 @@ QUERY_UPDATE_FIELDS = {
     "error_message",
     "diagnostic_path",
 }
+PURCHASE_STATUSES = {"未采购", "已采购"}
 
 
 def _now() -> str:
@@ -105,9 +106,122 @@ def init_db() -> None:
             updated_at TEXT NOT NULL,
             FOREIGN KEY(company_id) REFERENCES companies(id)
         );
+
+        CREATE TABLE IF NOT EXISTS purchase_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            company_id INTEGER NOT NULL,
+            item_name TEXT NOT NULL DEFAULT '',
+            model TEXT NOT NULL DEFAULT '',
+            quantity TEXT NOT NULL DEFAULT '',
+            amount TEXT NOT NULL DEFAULT '',
+            purchased_at TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            FOREIGN KEY(company_id) REFERENCES companies(id)
+        );
+
+        CREATE TABLE IF NOT EXISTS company_contacts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            company_id INTEGER NOT NULL,
+            name TEXT NOT NULL DEFAULT '',
+            contact TEXT NOT NULL DEFAULT '',
+            needs TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY(company_id) REFERENCES companies(id)
+        );
         """
     )
+    columns = {
+        row["name"] for row in get_db().execute("PRAGMA table_info(companies)")
+    }
+    if "purchase_status" not in columns:
+        get_db().execute(
+            "ALTER TABLE companies ADD COLUMN purchase_status TEXT NOT NULL DEFAULT '未采购'"
+        )
     get_db().commit()
+
+
+def set_purchase_status(company_id: int, status: str) -> None:
+    if status not in PURCHASE_STATUSES:
+        raise ValueError("采购状态无效")
+    cursor = get_db().execute(
+        "UPDATE companies SET purchase_status = ?, updated_at = ? WHERE id = ?",
+        (status, _now(), company_id),
+    )
+    if cursor.rowcount != 1:
+        raise ValueError("企业不存在")
+    get_db().commit()
+
+
+def list_purchase_items(company_id: int) -> list:
+    rows = get_db().execute(
+        "SELECT * FROM purchase_items WHERE company_id = ? ORDER BY id", (company_id,)
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def add_purchase_item(company_id: int, item: dict) -> int:
+    now = _now()
+    cursor = get_db().execute(
+        """INSERT INTO purchase_items
+           (company_id, item_name, model, quantity, amount, purchased_at, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (
+            company_id,
+            item.get("item_name", ""),
+            item.get("model", ""),
+            item.get("quantity", ""),
+            item.get("amount", ""),
+            item.get("purchased_at", ""),
+            now,
+        ),
+    )
+    get_db().commit()
+    return int(cursor.lastrowid)
+
+
+def delete_purchase_item(company_id: int, item_id: int) -> bool:
+    cursor = get_db().execute(
+        "DELETE FROM purchase_items WHERE id = ? AND company_id = ?",
+        (item_id, company_id),
+    )
+    get_db().commit()
+    return cursor.rowcount == 1
+
+
+def list_company_contacts(company_id: int) -> list:
+    rows = get_db().execute(
+        "SELECT * FROM company_contacts WHERE company_id = ? ORDER BY id", (company_id,)
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def add_company_contact(company_id: int, contact: dict) -> int:
+    now = _now()
+    cursor = get_db().execute(
+        """INSERT INTO company_contacts
+           (company_id, name, contact, needs, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)""",
+        (
+            company_id,
+            contact.get("name", ""),
+            contact.get("contact", ""),
+            contact.get("needs", ""),
+            now,
+            now,
+        ),
+    )
+    get_db().commit()
+    return int(cursor.lastrowid)
+
+
+def delete_company_contact(company_id: int, contact_id: int) -> bool:
+    cursor = get_db().execute(
+        "DELETE FROM company_contacts WHERE id = ? AND company_id = ?",
+        (contact_id, company_id),
+    )
+    get_db().commit()
+    return cursor.rowcount == 1
 
 
 def _company_from_row(row: Optional[sqlite3.Row]) -> Optional[dict]:

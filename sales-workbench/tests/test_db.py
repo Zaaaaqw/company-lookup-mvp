@@ -10,6 +10,13 @@ from app.db import (
     get_query,
     init_db,
     list_recent_companies,
+    list_purchase_items,
+    add_purchase_item,
+    delete_purchase_item,
+    list_company_contacts,
+    add_company_contact,
+    delete_company_contact,
+    set_purchase_status,
     update_query,
     upsert_company,
 )
@@ -126,6 +133,57 @@ class DatabaseTest(unittest.TestCase):
 
         self.assertEqual(query["status"], "awaiting_choice")
         self.assertEqual(query["candidates"][0]["name"], "示例公司")
+
+    def test_sales_records_round_trip(self):
+        company_id = upsert_company({"name": "采购示例公司"})
+        set_purchase_status(company_id, "已采购")
+        item_id = add_purchase_item(company_id, {
+            "item_name": "三相电能表",
+            "model": "ADL400",
+            "quantity": "2",
+            "amount": "1680.00",
+            "purchased_at": "2026-10-13",
+        })
+        contact_id = add_company_contact(company_id, {
+            "name": "张经理",
+            "contact": "手机或微信",
+            "needs": "厂区能耗分项计量",
+        })
+
+        self.assertEqual(get_company(company_id)["purchase_status"], "已采购")
+        self.assertEqual(list_purchase_items(company_id)[0]["id"], item_id)
+        self.assertEqual(list_company_contacts(company_id)[0]["id"], contact_id)
+
+        with self.assertRaises(ValueError):
+            set_purchase_status(company_id, "跟进中")
+
+        other_company_id = upsert_company({"name": "另一家公司"})
+        self.assertFalse(delete_purchase_item(other_company_id, item_id))
+        self.assertFalse(delete_company_contact(other_company_id, contact_id))
+
+    def test_init_db_migrates_old_companies_table(self):
+        # Recreate an old schema in the configured database before init_db.
+        from app.db import get_db
+        get_db().executescript("""
+            DROP TABLE companies;
+            CREATE TABLE companies (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                credit_code TEXT UNIQUE,
+                normalized_name TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                former_names TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL DEFAULT '',
+                legal_representative TEXT NOT NULL DEFAULT '', registered_capital TEXT NOT NULL DEFAULT '',
+                established_at TEXT NOT NULL DEFAULT '', industry TEXT NOT NULL DEFAULT '',
+                company_size TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '',
+                business_scope TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '',
+                website TEXT NOT NULL DEFAULT '', risk_summary TEXT NOT NULL DEFAULT '{}', source_url TEXT NOT NULL DEFAULT '',
+                extra_data TEXT NOT NULL DEFAULT '{}', queried_at TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            );
+        """)
+        get_db().commit()
+        init_db()
+        company_id = upsert_company({"name": "旧库公司"})
+        self.assertEqual(get_company(company_id)["purchase_status"], "未采购")
 
 
 if __name__ == "__main__":
