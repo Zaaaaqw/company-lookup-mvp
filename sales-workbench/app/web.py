@@ -1,6 +1,17 @@
-from flask import Blueprint, abort, current_app, jsonify, render_template, request
+from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, url_for
 
-from .db import get_company, get_query, list_recent_companies
+from .db import (
+    add_company_contact,
+    add_purchase_item,
+    delete_company_contact,
+    delete_purchase_item,
+    get_company,
+    get_query,
+    list_company_contacts,
+    list_purchase_items,
+    list_recent_companies,
+    set_purchase_status,
+)
 
 
 bp = Blueprint("web", __name__)
@@ -65,9 +76,69 @@ def open_login():
     return jsonify(status="login_opened"), 202
 
 
-@bp.get("/companies/<int:company_id>")
-def company_detail(company_id):
+def _form_values(*names: str) -> dict[str, str]:
+    return {name: request.form.get(name, "").strip() for name in names}
+
+
+def _company_or_404(company_id: int) -> dict:
     company = get_company(company_id)
     if company is None:
         abort(404)
-    return render_template("company.html", company=company)
+    return company
+
+
+@bp.post("/companies/<int:company_id>/purchase-status")
+def update_purchase_status(company_id):
+    _company_or_404(company_id)
+    try:
+        set_purchase_status(company_id, _form_values("purchase_status")["purchase_status"])
+    except ValueError as error:
+        return str(error), 400
+    return redirect(url_for("web.company_detail", company_id=company_id))
+
+
+@bp.post("/companies/<int:company_id>/purchase-items")
+def create_purchase_item(company_id):
+    _company_or_404(company_id)
+    item = _form_values("item_name", "model", "quantity", "amount", "purchased_at")
+    if not item["item_name"]:
+        return "采购明细名称不能为空", 400
+    add_purchase_item(company_id, item)
+    return redirect(url_for("web.company_detail", company_id=company_id))
+
+
+@bp.post("/companies/<int:company_id>/purchase-items/<int:item_id>/delete")
+def remove_purchase_item(company_id, item_id):
+    _company_or_404(company_id)
+    if not delete_purchase_item(company_id, item_id):
+        abort(404)
+    return redirect(url_for("web.company_detail", company_id=company_id))
+
+
+@bp.post("/companies/<int:company_id>/contacts")
+def create_company_contact(company_id):
+    _company_or_404(company_id)
+    contact = _form_values("name", "contact", "needs")
+    if not contact["name"]:
+        return "联系人姓名不能为空", 400
+    add_company_contact(company_id, contact)
+    return redirect(url_for("web.company_detail", company_id=company_id))
+
+
+@bp.post("/companies/<int:company_id>/contacts/<int:contact_id>/delete")
+def remove_company_contact(company_id, contact_id):
+    _company_or_404(company_id)
+    if not delete_company_contact(company_id, contact_id):
+        abort(404)
+    return redirect(url_for("web.company_detail", company_id=company_id))
+
+
+@bp.get("/companies/<int:company_id>")
+def company_detail(company_id):
+    company = _company_or_404(company_id)
+    return render_template(
+        "company.html",
+        company=company,
+        purchase_items=list_purchase_items(company_id),
+        contacts=list_company_contacts(company_id),
+    )

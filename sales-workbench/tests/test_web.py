@@ -1,9 +1,20 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from app import create_app
-from app.db import create_query, init_db, update_query, upsert_company
+from app.db import (
+    add_company_contact,
+    add_purchase_item,
+    create_query,
+    get_company,
+    init_db,
+    list_company_contacts,
+    list_purchase_items,
+    update_query,
+    upsert_company,
+)
 from app.web import bp
 
 
@@ -139,6 +150,110 @@ class WebTest(unittest.TestCase):
         self.assertIn("工商信息", html)
         self.assertIn("联系方式", html)
         self.assertIn("风险摘要", html)
+
+    def test_company_detail_receives_purchase_and_contact_context(self):
+        company_id = upsert_company({"name": "上下文示例公司", "status": "存续"})
+        add_purchase_item(company_id, {"item_name": "电能表", "model": "ADL400"})
+        phone = "1380013" + "8000"
+        add_company_contact(company_id, {"name": "王工", "contact": phone})
+
+        with patch("app.web.render_template", return_value="detail") as render_template:
+            response = self.client.get(f"/companies/{company_id}")
+
+        self.assertEqual(response.status_code, 200)
+        context = render_template.call_args.kwargs
+        self.assertEqual(context["purchase_items"][0]["model"], "ADL400")
+        self.assertEqual(context["contacts"][0]["name"], "王工")
+
+    def test_purchase_status_form_updates_company_with_prg(self):
+        company_id = upsert_company({"name": "状态示例公司", "status": "存续"})
+
+        response = self.client.post(
+            f"/companies/{company_id}/purchase-status",
+            data={"purchase_status": "  已采购  "},
+            follow_redirects=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(get_company(company_id)["purchase_status"], "已采购")
+
+    def test_purchase_item_form_creates_trimmed_item_with_prg(self):
+        company_id = upsert_company({"name": "采购示例公司", "status": "存续"})
+
+        response = self.client.post(
+            f"/companies/{company_id}/purchase-items",
+            data={
+                "item_name": "  导轨式电能表  ",
+                "model": "  ADL400  ",
+                "quantity": "  3  ",
+                "amount": "  2500  ",
+                "purchased_at": "  2026-10-13  ",
+            },
+            follow_redirects=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        item = list_purchase_items(company_id)[0]
+        self.assertEqual(item["item_name"], "导轨式电能表")
+        self.assertEqual(item["model"], "ADL400")
+        self.assertEqual(item["quantity"], "3")
+        self.assertEqual(item["amount"], "2500")
+        self.assertEqual(item["purchased_at"], "2026-10-13")
+
+    def test_contact_form_creates_trimmed_contact_with_prg(self):
+        company_id = upsert_company({"name": "联系人示例公司", "status": "存续"})
+
+        response = self.client.post(
+            f"/companies/{company_id}/contacts",
+            data={"name": "  王工  ", "contact": "  1380013" + "8000  ", "needs": "  电表  "},
+            follow_redirects=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(list_company_contacts(company_id)[0]["name"], "王工")
+        self.assertEqual(list_company_contacts(company_id)[0]["contact"], "1380013" + "8000")
+        self.assertEqual(list_company_contacts(company_id)[0]["needs"], "电表")
+
+    def test_blank_required_follow_up_fields_are_rejected(self):
+        company_id = upsert_company({"name": "校验示例公司", "status": "存续"})
+
+        item_response = self.client.post(
+            f"/companies/{company_id}/purchase-items", data={"item_name": "   "}
+        )
+        contact_response = self.client.post(
+            f"/companies/{company_id}/contacts", data={"name": "   "}
+        )
+
+        self.assertEqual(item_response.status_code, 400)
+        self.assertEqual(contact_response.status_code, 400)
+
+    def test_follow_up_deletes_require_matching_company_and_record_ids(self):
+        company_id = upsert_company({"name": "删除示例公司", "status": "存续"})
+        other_company_id = upsert_company({"name": "其他示例公司", "status": "存续"})
+        item_id = add_purchase_item(company_id, {"item_name": "电表"})
+        contact_id = add_company_contact(company_id, {"name": "王工"})
+
+        wrong_item_response = self.client.post(
+            f"/companies/{other_company_id}/purchase-items/{item_id}/delete"
+        )
+        wrong_contact_response = self.client.post(
+            f"/companies/{other_company_id}/contacts/{contact_id}/delete"
+        )
+        item_response = self.client.post(
+            f"/companies/{company_id}/purchase-items/{item_id}/delete",
+            follow_redirects=True,
+        )
+        contact_response = self.client.post(
+            f"/companies/{company_id}/contacts/{contact_id}/delete",
+            follow_redirects=True,
+        )
+
+        self.assertEqual(wrong_item_response.status_code, 404)
+        self.assertEqual(wrong_contact_response.status_code, 404)
+        self.assertEqual(item_response.status_code, 200)
+        self.assertEqual(contact_response.status_code, 200)
+        self.assertEqual(list_purchase_items(company_id), [])
+        self.assertEqual(list_company_contacts(company_id), [])
 
 
 if __name__ == "__main__":
