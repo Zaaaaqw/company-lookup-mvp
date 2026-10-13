@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
   <title>AI 设置 · 销售企业工作台</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
 </head>
@@ -24,6 +25,7 @@
       {% if tested %}<p class="status-pill success" role="status">连接测试成功</p>{% endif %}
       {% if error %}<p class="error-message" role="alert">{{ error }}</p>{% endif %}
       <form class="management-form" method="post" action="{{ url_for('web.save_settings_api_key') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <div class="follow-up-fields">
           <div>
             <label for="api-key">DeepSeek API Key</label>
@@ -34,9 +36,11 @@
       </form>
       {% if configured %}
       <form class="management-form" method="post" action="{{ url_for('web.test_api_key') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <button class="secondary-button" type="submit">测试连接</button>
       </form>
       <form class="management-form" method="post" action="{{ url_for('web.delete_settings_api_key') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <button class="secondary-button" type="submit">删除已保存的 Key</button>
       </form>
       {% endif %}

@@ -9,6 +9,7 @@ if (form) {
   const actionsNode = document.querySelector("#query-actions");
   const candidatePanel = document.querySelector("#candidate-panel");
   const candidateList = document.querySelector("#candidate-list");
+  const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
   let currentQueryId = null;
   let pollTimer = null;
 
@@ -31,9 +32,14 @@ if (form) {
   }
 
   async function api(url, options = {}) {
+    const { headers = {}, ...requestOptions } = options;
     const response = await fetch(url, {
-      headers: { "Content-Type": "application/json" },
-      ...options,
+      ...requestOptions,
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRF-Token": csrfToken,
+        ...headers,
+      },
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "请求失败");

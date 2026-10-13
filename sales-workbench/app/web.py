@@ -1,4 +1,5 @@
 from pathlib import Path
+from secrets import compare_digest
 from urllib.parse import urlsplit
 
 from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, url_for
@@ -23,7 +24,13 @@ bp = Blueprint("web", __name__)
 
 
 @bp.before_app_request
-def protect_same_origin_posts():
+def protect_local_requests():
+    try:
+        hostname = urlsplit(f"//{request.host}").hostname
+    except ValueError:
+        abort(403)
+    if hostname not in {"127.0.0.1", "localhost", "::1"}:
+        abort(403)
     if request.method != "POST":
         return None
     if request.headers.get("Sec-Fetch-Site", "").lower() == "cross-site":
@@ -39,6 +46,12 @@ def protect_same_origin_posts():
             or parsed.fragment
         ):
             abort(403)
+    supplied_token = request.headers.get("X-CSRF-Token") or request.form.get("_csrf_token")
+    expected_token = current_app.config["CSRF_TOKEN"]
+    if not isinstance(supplied_token, str) or not compare_digest(
+        supplied_token, expected_token
+    ):
+        abort(403)
     return None
 
 
@@ -78,7 +91,10 @@ def delete_settings_api_key():
 
 @bp.post("/settings/api-key/test")
 def test_api_key():
-    api_key = load_api_key(Path(current_app.config["DATA_DIR"]))
+    try:
+        api_key = load_api_key(Path(current_app.config["DATA_DIR"]))
+    except RuntimeError:
+        return "DeepSeek API Key 读取失败，请删除后重新保存", 400
     if not api_key:
         return "请先保存 DeepSeek API Key", 400
     checker = current_app.config.get("AI_CONNECTION_CHECKER", test_connection)

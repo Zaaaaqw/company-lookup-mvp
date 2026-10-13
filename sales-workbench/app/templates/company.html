@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
   <title>{{ company.name }} · 企业客户工作台</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
 </head>
@@ -71,6 +72,7 @@
     <section class="detail-section management-section">
       <h2>采购状态</h2>
       <form class="status-form" method="post" action="{{ url_for('web.update_purchase_status', company_id=company.id) }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <label for="purchase-status">采购状态</label>
         <select id="purchase-status" name="purchase_status">
           <option value="未采购" {% if company.purchase_status == '未采购' %}selected{% endif %}>未采购</option>
@@ -90,7 +92,7 @@
             {% for item in purchase_items %}
             <tr>
               <td>{{ item.item_name }}</td><td>{{ item.model or '—' }}</td><td>{{ item.quantity or '—' }}</td><td>{{ item.amount or '—' }}</td><td>{{ item.purchased_at or '—' }}</td>
-              <td><form method="post" action="{{ url_for('web.remove_purchase_item', company_id=company.id, item_id=item.id) }}"><button class="secondary-button" type="submit">删除</button></form></td>
+              <td><form method="post" action="{{ url_for('web.remove_purchase_item', company_id=company.id, item_id=item.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button class="secondary-button" type="submit">删除</button></form></td>
             </tr>
             {% endfor %}
           </tbody>
@@ -100,6 +102,7 @@
       <p class="empty-inline">尚未添加采购明细。</p>
       {% endif %}
       <form class="management-form" method="post" action="{{ url_for('web.create_purchase_item', company_id=company.id) }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <div class="follow-up-fields purchase-fields">
           <div><label for="item-name">采购名称</label><input id="item-name" name="item_name" required></div>
           <div><label for="item-model">型号</label><input id="item-model" name="model"></div>
@@ -121,7 +124,7 @@
             {% for person in contacts %}
             <tr>
               <td>{{ person.name }}</td><td>{{ person.contact or '—' }}</td><td>{{ person.needs or '—' }}</td>
-              <td><form method="post" action="{{ url_for('web.remove_company_contact', company_id=company.id, contact_id=person.id) }}"><button class="secondary-button" type="submit">删除</button></form></td>
+              <td><form method="post" action="{{ url_for('web.remove_company_contact', company_id=company.id, contact_id=person.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button class="secondary-button" type="submit">删除</button></form></td>
             </tr>
             {% endfor %}
           </tbody>
@@ -131,6 +134,7 @@
       <p class="empty-inline">尚未添加对接联系人。</p>
       {% endif %}
       <form class="management-form" method="post" action="{{ url_for('web.create_company_contact', company_id=company.id) }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <div class="follow-up-fields contact-fields">
           <div><label for="contact-name">姓名</label><input id="contact-name" name="name" required></div>
           <div><label for="contact-value">联系方式</label><input id="contact-value" name="contact"></div>

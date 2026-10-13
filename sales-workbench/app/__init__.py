@@ -5,6 +5,7 @@ import sys
 import tempfile
 import warnings
 from pathlib import Path
+from secrets import token_urlsafe
 from typing import Optional
 
 from flask import Flask
@@ -128,6 +129,7 @@ def create_app(config: Optional[dict] = None) -> Flask:
     app_root = Path(app.root_path)
     data_dir = default_data_dir(app_root)
     app.config.from_mapping(
+        CSRF_TOKEN=token_urlsafe(32),
         DATABASE=str(data_dir / "workbench.db"),
         DATA_DIR=str(data_dir),
     )
@@ -144,6 +146,11 @@ def create_app(config: Optional[dict] = None) -> Flask:
     from .web import bp
 
     app.register_blueprint(bp)
+
+    @app.context_processor
+    def inject_csrf_token():
+        return {"csrf_token": app.config["CSRF_TOKEN"]}
+
     if "QUERY_SERVICE" in app.config:
         app.extensions["query_service"] = app.config["QUERY_SERVICE"]
     elif not app.config.get("TESTING"):

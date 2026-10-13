@@ -46,18 +46,21 @@ class WebTest(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.service = FakeQueryService()
+        self.csrf_token = "test-process-csrf-token"
         self.app = create_app(
             {
                 "TESTING": True,
                 "DATABASE": str(Path(self.temp_dir.name) / "workbench.db"),
                 "DATA_DIR": self.temp_dir.name,
                 "QUERY_SERVICE": self.service,
+                "CSRF_TOKEN": self.csrf_token,
             }
         )
         self.context = self.app.app_context()
         self.context.push()
         init_db()
         self.client = self.app.test_client()
+        self.client.environ_base["HTTP_X_CSRF_TOKEN"] = self.csrf_token
 
     def tearDown(self):
         self.context.pop()
@@ -65,6 +68,42 @@ class WebTest(unittest.TestCase):
 
     def test_blueprint_is_registered(self):
         self.assertIn(bp.name, self.app.blueprints)
+
+    def test_rejects_non_loopback_host_even_when_origin_matches(self):
+        response = self.client.post(
+            "/api/queries",
+            json={"query": "恶意主机请求"},
+            headers={"Host": "attacker.invalid", "Origin": "http://attacker.invalid"},
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.service.enqueue_calls, [])
+
+    def test_state_changing_posts_require_correct_csrf_token(self):
+        untrusted_client = self.app.test_client()
+
+        missing = untrusted_client.post("/api/queries", json={"query": "缺少令牌"})
+        incorrect = untrusted_client.post(
+            "/api/queries",
+            json={"query": "错误令牌"},
+            headers={"X-CSRF-Token": "wrong-token"},
+        )
+
+        self.assertEqual(missing.status_code, 403)
+        self.assertEqual(incorrect.status_code, 403)
+        self.assertEqual(self.service.enqueue_calls, [])
+
+    def test_form_post_accepts_hidden_csrf_token(self):
+        company_id = upsert_company({"name": "表单令牌公司", "status": "存续"})
+        browser_client = self.app.test_client()
+
+        response = browser_client.post(
+            f"/companies/{company_id}/purchase-status",
+            data={"purchase_status": "已采购", "_csrf_token": self.csrf_token},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(get_company(company_id)["purchase_status"], "已采购")
 
     def test_index_renders_recent_company(self):
         upsert_company({"name": "最近查询示例公司", "status": "存续"})
@@ -82,6 +121,18 @@ class WebTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('href="/settings"', html)
         self.assertIn("AI 设置", html)
+
+    def test_index_exposes_csrf_token_to_javascript_fetches(self):
+        response = self.client.get("/")
+
+        html = response.get_data(as_text=True)
+        javascript = (Path(self.app.root_path) / "static" / "app.js").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(
+            f'<meta name="csrf-token" content="{self.csrf_token}">', html
+        )
+        self.assertIn('"X-CSRF-Token"', javascript)
 
     @patch("app.secrets._unprotect", return_value=b"sk-private-value")
     def test_settings_only_displays_configured_status(self, unprotect):
@@ -186,6 +237,32 @@ class WebTest(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.get_data(as_text=True), "DeepSeek API Key 无效")
         self.assertNotIn("sk-private", response.get_data(as_text=True))
+
+    @patch("app.web.load_api_key", side_effect=RuntimeError("DPAPI leaked detail"))
+    def test_settings_connection_test_handles_damaged_saved_key(self, load_api_key):
+        response = self.client.post("/settings/api-key/test")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.get_data(as_text=True),
+            "DeepSeek API Key 读取失败，请删除后重新保存",
+        )
+        self.assertNotIn("DPAPI leaked detail", response.get_data(as_text=True))
+
+    def test_server_rendered_post_forms_include_hidden_csrf_token(self):
+        (Path(self.temp_dir.name) / "deepseek.key").write_bytes(b"encrypted")
+        company_id = upsert_company({"name": "表单防护公司", "status": "存续"})
+        add_purchase_item(company_id, {"item_name": "电表"})
+        add_company_contact(company_id, {"name": "王工"})
+
+        for path in ("/settings", f"/companies/{company_id}"):
+            with self.subTest(path=path):
+                html = self.client.get(path).get_data(as_text=True)
+                self.assertEqual(
+                    html.lower().count('method="post"'),
+                    html.count('name="_csrf_token"'),
+                )
+                self.assertIn(f'value="{self.csrf_token}"', html)
 
     def test_valid_query_is_trimmed_and_created(self):
         response = self.client.post(
