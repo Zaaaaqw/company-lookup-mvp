@@ -49,6 +49,7 @@ def _migrate_legacy_data(legacy_dirs: tuple[Path, ...], data_dir: Path) -> Path:
     legacy_db = legacy_dir / "workbench.db"
 
     temporary_db = None
+    target_installed = False
     try:
         data_dir.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(
@@ -57,8 +58,19 @@ def _migrate_legacy_data(legacy_dirs: tuple[Path, ...], data_dir: Path) -> Path:
             temporary_db = Path(handle.name)
         _backup_database(legacy_db, temporary_db)
         os.link(temporary_db, target_db)
+        target_installed = True
         temporary_db.unlink()
     except FileExistsError:
+        if target_installed:
+            try:
+                temporary_db.unlink(missing_ok=True)
+            except OSError:
+                warnings.warn(
+                    "legacy data migration installed database but temporary cleanup did not complete",
+                    UserWarning,
+                    stacklevel=2,
+                )
+            return data_dir
         if temporary_db is not None:
             temporary_db.unlink(missing_ok=True)
         try:
@@ -72,6 +84,16 @@ def _migrate_legacy_data(legacy_dirs: tuple[Path, ...], data_dir: Path) -> Path:
             return legacy_dir
         return data_dir
     except (OSError, sqlite3.Error) as error:
+        if target_installed:
+            try:
+                temporary_db.unlink(missing_ok=True)
+            except OSError:
+                warnings.warn(
+                    "legacy data migration installed database but temporary cleanup did not complete",
+                    UserWarning,
+                    stacklevel=2,
+                )
+            return data_dir
         if temporary_db is not None:
             temporary_db.unlink(missing_ok=True)
         warnings.warn(

@@ -156,6 +156,38 @@ class RuntimeTest(unittest.TestCase):
                 [],
             )
 
+    def test_cleanup_failure_after_install_keeps_new_database_selected(self):
+        with tempfile.TemporaryDirectory() as root:
+            root_path = Path(root)
+            legacy = root_path / "installed" / "data"
+            legacy_db = legacy / "workbench.db"
+            self._create_database(legacy_db, "旧客户")
+            target = root_path / "localappdata" / "CompanyLookupMVP"
+            original_unlink = Path.unlink
+            cleanup_attempts = 0
+
+            def fail_first_temporary_cleanup(path, *args, **kwargs):
+                nonlocal cleanup_attempts
+                if path.suffix == ".migration":
+                    cleanup_attempts += 1
+                    if cleanup_attempts == 1:
+                        raise PermissionError("temporary cleanup blocked")
+                return original_unlink(path, *args, **kwargs)
+
+            with patch.dict(os.environ, {"LOCALAPPDATA": str(root_path / "localappdata")}):
+                with patch.object(sys, "frozen", True, create=True):
+                    with patch(
+                        "app.Path.unlink", autospec=True, side_effect=fail_first_temporary_cleanup
+                    ):
+                        result = default_data_dir(
+                            root_path / "installed" / "_internal" / "app"
+                        )
+
+            self.assertEqual(result, target)
+            self.assertEqual(cleanup_attempts, 2)
+            self.assertEqual(self._company_names(target / "workbench.db"), ["旧客户"])
+            self.assertEqual(list(target.glob("*.migration")), [])
+
     def test_migration_backup_captures_committed_wal_view_only(self):
         with tempfile.TemporaryDirectory() as root:
             root_path = Path(root)
