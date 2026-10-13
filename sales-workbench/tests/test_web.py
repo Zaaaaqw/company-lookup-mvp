@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from app import create_app
+from app.ai_client import AIClientError
 from app.db import (
     add_company_contact,
     add_purchase_item,
@@ -151,6 +152,41 @@ class WebTest(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertFalse(path.exists())
 
+    def test_settings_connection_test_requires_saved_key(self):
+        calls = []
+        self.app.config["AI_CONNECTION_CHECKER"] = calls.append
+
+        response = self.client.post("/settings/api-key/test")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("请先保存 DeepSeek API Key", response.get_data(as_text=True))
+        self.assertEqual(calls, [])
+
+    @patch("app.web.load_api_key", return_value="sk-private")
+    def test_settings_connection_test_uses_saved_key_and_redirects(self, load_api_key):
+        calls = []
+        self.app.config["AI_CONNECTION_CHECKER"] = calls.append
+
+        response = self.client.post("/settings/api-key/test", follow_redirects=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(calls, ["sk-private"])
+        self.assertIn("连接测试成功", response.get_data(as_text=True))
+        load_api_key.assert_called_once_with(Path(self.temp_dir.name))
+
+    @patch("app.web.load_api_key", return_value="sk-private")
+    def test_settings_connection_test_returns_sanitized_client_error(self, load_api_key):
+        def reject(_api_key):
+            raise AIClientError("DeepSeek API Key 无效")
+
+        self.app.config["AI_CONNECTION_CHECKER"] = reject
+
+        response = self.client.post("/settings/api-key/test")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_data(as_text=True), "DeepSeek API Key 无效")
+        self.assertNotIn("sk-private", response.get_data(as_text=True))
+
     def test_valid_query_is_trimmed_and_created(self):
         response = self.client.post(
             "/api/queries", json={"query": "  示例公司  ", "force_refresh": True}
@@ -224,6 +260,7 @@ class WebTest(unittest.TestCase):
             ("/api/login", {}),
             ("/settings/api-key", {"data": {"api_key": "不得保存"}}),
             ("/settings/api-key/delete", {}),
+            ("/settings/api-key/test", {}),
             (
                 f"/companies/{company_id}/purchase-status",
                 {"data": {"purchase_status": "已采购"}},

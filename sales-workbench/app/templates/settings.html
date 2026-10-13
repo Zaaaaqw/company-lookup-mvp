@@ -21,6 +21,7 @@
       <h2 id="api-key-title">API Key</h2>
       <p>当前状态：<span class="status-pill{% if configured %} success{% endif %}">{{ '已配置' if configured else '未配置' }}</span></p>
       <p class="muted">密钥使用 Windows 本机加密保存，页面不会显示已保存的内容。</p>
+      {% if tested %}<p class="status-pill success" role="status">连接测试成功</p>{% endif %}
       {% if error %}<p class="error-message" role="alert">{{ error }}</p>{% endif %}
       <form class="management-form" method="post" action="{{ url_for('web.save_settings_api_key') }}">
         <div class="follow-up-fields">
@@ -32,6 +33,9 @@
         <button class="primary-button" type="submit">保存</button>
       </form>
       {% if configured %}
+      <form class="management-form" method="post" action="{{ url_for('web.test_api_key') }}">
+        <button class="secondary-button" type="submit">测试连接</button>
+      </form>
       <form class="management-form" method="post" action="{{ url_for('web.delete_settings_api_key') }}">
         <button class="secondary-button" type="submit">删除已保存的 Key</button>
       </form>

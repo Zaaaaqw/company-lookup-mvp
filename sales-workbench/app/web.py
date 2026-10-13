@@ -3,6 +3,7 @@ from urllib.parse import urlsplit
 
 from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, url_for
 
+from .ai_client import AIClientError, test_connection
 from .db import (
     add_company_contact,
     add_purchase_item,
@@ -15,7 +16,7 @@ from .db import (
     list_recent_companies,
     set_purchase_status,
 )
-from .secrets import delete_api_key, has_api_key, save_api_key
+from .secrets import delete_api_key, has_api_key, load_api_key, save_api_key
 
 
 bp = Blueprint("web", __name__)
@@ -53,7 +54,9 @@ def index():
 @bp.get("/settings")
 def settings():
     configured = has_api_key(Path(current_app.config["DATA_DIR"]))
-    return render_template("settings.html", configured=configured)
+    return render_template(
+        "settings.html", configured=configured, tested=request.args.get("tested") == "1"
+    )
 
 
 @bp.post("/settings/api-key")
@@ -71,6 +74,19 @@ def save_settings_api_key():
 def delete_settings_api_key():
     delete_api_key(Path(current_app.config["DATA_DIR"]))
     return redirect(url_for("web.settings"))
+
+
+@bp.post("/settings/api-key/test")
+def test_api_key():
+    api_key = load_api_key(Path(current_app.config["DATA_DIR"]))
+    if not api_key:
+        return "请先保存 DeepSeek API Key", 400
+    checker = current_app.config.get("AI_CONNECTION_CHECKER", test_connection)
+    try:
+        checker(api_key)
+    except AIClientError as error:
+        return str(error), 400
+    return redirect(url_for("web.settings", tested="1"))
 
 
 @bp.post("/api/queries")
