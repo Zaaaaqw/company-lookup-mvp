@@ -24,6 +24,7 @@ if (Test-Path $dist) { Remove-Item -Recurse -Force -LiteralPath $dist }
     --distpath $dist --workpath $build --specpath $PSScriptRoot `
     --add-data "$root\app\templates;app\templates" `
     --add-data "$root\app\static;app\static" `
+    --add-data "$root\app\data;app\data" `
     --collect-all playwright `
     "$root\run_workbench.py"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
