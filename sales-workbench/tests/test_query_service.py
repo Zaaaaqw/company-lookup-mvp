@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from app import create_app
-from app.db import get_company, get_query, init_db, upsert_company
+from app.db import find_company_by_name, get_company, get_query, init_db, upsert_company
 from app.parser import PageChangedError
 from app.provider import ProviderNeedsLogin
 from app.query_service import QueryService
@@ -26,6 +26,7 @@ class FakeProvider:
         self.company = {
             "name": "示例公司",
             "credit_code": "TEST001",
+            "business_scope": "软件开发",
             "status": "在营",
             "former_names": [],
             "risk_summary": {},
@@ -103,13 +104,25 @@ class QueryServiceTest(unittest.TestCase):
         )
 
     def test_cache_hit_succeeds_without_provider_call(self):
-        company_id = upsert_company({"name": "示例公司", "credit_code": "TEST001"})
+        company_id = upsert_company(
+            {"name": "示例公司", "credit_code": "TEST001", "business_scope": "软件开发"}
+        )
 
         query_id = self.service.enqueue("示例公司")
         job = self.wait_for_status(query_id, "succeeded")
 
         self.assertEqual(job["company_id"], company_id)
         self.assertEqual(self.provider.search_calls, [])
+
+    def test_incomplete_cache_is_refreshed_from_provider(self):
+        incomplete_id = upsert_company({"name": "示例公司", "credit_code": "OLD001"})
+
+        query_id = self.service.enqueue("示例公司")
+        job = self.wait_for_status(query_id, "succeeded")
+
+        self.assertEqual(self.provider.search_calls, ["示例公司"])
+        self.assertEqual(job["company_id"], incomplete_id)
+        self.assertEqual(get_company(job["company_id"])["credit_code"], "TEST001")
 
     def test_single_candidate_fetches_and_saves_company(self):
         query_id = self.service.enqueue("示例公司", force_refresh=True)
@@ -118,6 +131,15 @@ class QueryServiceTest(unittest.TestCase):
 
         self.assertEqual(get_company(job["company_id"])["status"], "在营")
         self.assertEqual(self.provider.detail_calls, ["https://example.invalid/company/1"])
+
+    def test_incomplete_detail_is_rejected_without_saving_company(self):
+        self.provider.company = {"name": "示例公司", "credit_code": "TEST001"}
+
+        query_id = self.service.enqueue("示例公司", force_refresh=True)
+        job = self.wait_for_status(query_id, "failed")
+
+        self.assertEqual(job["error_code"], "page_changed")
+        self.assertIsNone(find_company_by_name("示例公司"))
 
     def test_no_candidates_sets_no_match(self):
         self.provider.search_results = []

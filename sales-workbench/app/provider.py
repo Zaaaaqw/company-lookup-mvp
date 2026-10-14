@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -103,13 +104,24 @@ class EnterpriseProvider:
         try:
             page.goto(source_url, wait_until="commit", timeout=30000)
             self._check_auth(page)
-            page.locator('text=/^[0-9A-Z]{18}$/').first.wait_for(
+            page.locator('tr:has-text("统一社会信用代码") td').nth(1).filter(
+                has_text=re.compile(r"[0-9A-Z]{18}")
+            ).wait_for(
+                state="visible", timeout=30000
+            )
+            page.locator('tr:has-text("经营范围") td').nth(1).filter(
+                has_text=re.compile(r"\S")
+            ).wait_for(
                 state="visible", timeout=30000
             )
             self._check_auth(page)
             return parse_company_detail(page.content(), page.url)
         except PlaywrightTimeoutError as error:
             self._check_auth(page)
+            try:
+                self._save_diagnostic(page, "detail-timeout")
+            except Exception:
+                pass
             raise ProviderTimeout("企业详情响应超时") from error
         except ProviderNeedsLogin:
             raise

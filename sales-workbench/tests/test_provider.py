@@ -107,14 +107,21 @@ class ProviderTest(unittest.TestCase):
         self.assertEqual(screenshot_path.parent.name, "diagnostics")
         self.assertTrue(screenshot_path.parent.exists())
 
-    def test_fetch_details_waits_for_core_company_field(self):
+    def test_fetch_details_waits_for_complete_business_table(self):
         page = Mock(url="https://www.qixin.com/company/one")
         body = Mock()
         body.inner_text.return_value = "统一社会信用代码"
-        core_field = Mock()
-        page.locator.side_effect = lambda selector: (
-            body if selector == "body" else Mock(first=core_field)
-        )
+        credit_cells = Mock()
+        credit_row = Mock()
+        credit_cells.nth.return_value.filter.return_value = credit_row
+        scope_cells = Mock()
+        scope_row = Mock()
+        scope_cells.nth.return_value.filter.return_value = scope_row
+        page.locator.side_effect = lambda selector: {
+            "body": body,
+            'tr:has-text("统一社会信用代码") td': credit_cells,
+            'tr:has-text("经营范围") td': scope_cells,
+        }[selector]
         company = {"name": "示例公司", "credit_code": "TEST001"}
 
         with patch.object(self.provider, "_new_page", return_value=page):
@@ -125,8 +132,8 @@ class ProviderTest(unittest.TestCase):
         page.goto.assert_called_once_with(
             "https://www.qixin.com/company/one", wait_until="commit", timeout=30000
         )
-        page.locator.assert_any_call('text=/^[0-9A-Z]{18}$/')
-        core_field.wait_for.assert_called_once_with(state="visible", timeout=30000)
+        credit_row.wait_for.assert_called_once_with(state="visible", timeout=30000)
+        scope_row.wait_for.assert_called_once_with(state="visible", timeout=30000)
         page.close.assert_not_called()
 
     def test_fetch_details_checks_auth_before_waiting_for_company_field(self):
@@ -134,8 +141,10 @@ class ProviderTest(unittest.TestCase):
         body = Mock()
         body.inner_text.return_value = "密码登录"
         core_field = Mock()
+        cells = Mock()
+        cells.nth.return_value.filter.return_value = core_field
         page.locator.side_effect = lambda selector: (
-            body if selector == "body" else Mock(first=core_field)
+            body if selector == "body" else cells
         )
 
         with patch.object(self.provider, "_new_page", return_value=page):
@@ -150,8 +159,10 @@ class ProviderTest(unittest.TestCase):
         body.inner_text.side_effect = ["企业详情", "请完成安全验证"]
         core_field = Mock()
         core_field.wait_for.side_effect = PlaywrightTimeoutError("timeout")
+        cells = Mock()
+        cells.nth.return_value.filter.return_value = core_field
         page.locator.side_effect = lambda selector: (
-            body if selector == "body" else Mock(first=core_field)
+            body if selector == "body" else cells
         )
 
         with patch.object(self.provider, "_new_page", return_value=page):
@@ -166,8 +177,10 @@ class ProviderTest(unittest.TestCase):
         body.inner_text.return_value = "企业详情"
         core_field = Mock()
         core_field.wait_for.side_effect = PlaywrightTimeoutError("timeout")
+        cells = Mock()
+        cells.nth.return_value.filter.return_value = core_field
         page.locator.side_effect = lambda selector: (
-            body if selector == "body" else Mock(first=core_field)
+            body if selector == "body" else cells
         )
 
         with patch.object(self.provider, "_new_page", return_value=page):
@@ -175,6 +188,7 @@ class ProviderTest(unittest.TestCase):
                 self.provider.fetch_details("/company/one")
 
         self.assertEqual(body.inner_text.call_count, 2)
+        page.screenshot.assert_called_once()
 
     def test_close_releases_context_and_playwright(self):
         context = Mock()

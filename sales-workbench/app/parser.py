@@ -16,6 +16,8 @@ class _Node:
         self.children: List[Union["_Node", str]] = []
 
     def text(self) -> str:
+        if "v-btn-copy" in self.attrs.get("class", "").split():
+            return ""
         parts = [child.text() if isinstance(child, _Node) else child for child in self.children]
         return re.sub(r"\s+", " ", " ".join(parts)).strip()
 
@@ -91,6 +93,20 @@ def _pairs(node: _Node) -> Dict[str, str]:
     return pairs
 
 
+def _adjacent_pairs(node: _Node, allowed_labels: set) -> Dict[str, str]:
+    pairs = {}
+    for container in [node, *node.descendants()]:
+        children = _element_children(container)
+        for index, child in enumerate(children[:-1]):
+            label = child.text().rstrip("：:")
+            if label not in allowed_labels:
+                continue
+            value = children[index + 1].text()
+            if value:
+                pairs.setdefault(label, value)
+    return pairs
+
+
 def _candidate_container(link: _Node) -> _Node:
     node = link.parent
     while node.parent is not None and node.tag not in {"li", "article", "tr"}:
@@ -150,11 +166,14 @@ DETAIL_LABELS = {
 def parse_company_detail(html: str, source_url: str) -> dict:
     root = _tree(html)
     fields = _pairs(root)
+    recognized_labels = set(DETAIL_LABELS) | {"企业名称", "曾用名"}
+    for label, value in _adjacent_pairs(root, recognized_labels).items():
+        fields.setdefault(label, value)
     headings = [node.text() for node in root.descendants({"h1"}) if node.text()]
-    name = headings[0] if headings else fields.get("企业名称", "")
+    name = fields.get("企业名称", "") or (headings[0] if headings else "")
     credit_code = fields.get("统一社会信用代码", "")
-    if not name and not credit_code:
-        raise PageChangedError("Company name and unified credit code were not found")
+    if not name or not credit_code:
+        raise PageChangedError("Company name or unified credit code was not found")
 
     company = {
         "credit_code": "",
@@ -185,7 +204,7 @@ def parse_company_detail(html: str, source_url: str) -> dict:
             item.strip() for item in re.split(r"[、,，;；]", former_names) if item.strip()
         ]
 
-    recognized = set(DETAIL_LABELS) | {"企业名称", "曾用名"}
+    recognized = recognized_labels
     for label, value in fields.items():
         if label in recognized:
             continue

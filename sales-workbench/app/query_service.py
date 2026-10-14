@@ -19,7 +19,7 @@ class QueryService:
         query_id = create_query(query)
         if not force_refresh:
             company = find_company_by_name(query)
-            if company:
+            if self._company_is_complete(company):
                 update_query(query_id, status="succeeded", company_id=company["id"])
                 return query_id
         self._queue.put(("search", query_id, None))
@@ -120,6 +120,8 @@ class QueryService:
     def _details(self, query_id: int, candidate: dict) -> None:
         update_query(query_id, status="running", selected_candidate=candidate)
         company = self.provider.fetch_details(candidate["url"])
+        if not self._company_is_complete(company):
+            raise PageChangedError("Company details are incomplete")
         company_id = upsert_company(company)
         update_query(
             query_id,
@@ -127,6 +129,15 @@ class QueryService:
             company_id=company_id,
             error_code="",
             error_message="",
+        )
+
+    @staticmethod
+    def _company_is_complete(company) -> bool:
+        return bool(
+            company
+            and (company.get("name") or "").strip()
+            and (company.get("credit_code") or "").strip()
+            and (company.get("business_scope") or "").strip()
         )
 
     @staticmethod
