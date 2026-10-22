@@ -6,11 +6,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class PackagingTest(unittest.TestCase):
-    def test_installer_version_is_030(self):
+    def test_installer_version_is_031(self):
         iss = (ROOT / "packaging" / "CompanyLookupMVP.iss").read_text(encoding="utf-8")
         script = (ROOT / "packaging" / "build-installer.ps1").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.3.0"', iss)
-        self.assertIn("Setup-0.3.0.exe", script)
+        self.assertIn('#define AppVersion "0.3.1"', iss)
+        self.assertIn("Setup-0.3.1.exe", script)
 
     def test_packaged_entry_reuses_app_main(self):
         from app.__main__ import main

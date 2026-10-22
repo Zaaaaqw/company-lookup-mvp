@@ -12,7 +12,7 @@
       <a class="back-link" href="{{ url_for('web.index') }}">返回企业查询</a>
       <h1>客户列表</h1>
     </div>
-    <span class="local-badge">{{ companies|length }} 家企业</span>
+    <span class="local-badge">{{ total_count }} 家企业</span>
   </header>
 
   <main class="page-shell">
@@ -24,6 +24,15 @@
         </div>
         <span class="muted">点击企业进入详细页面</span>
       </div>
+
+      <form class="customer-search-form" method="get" action="{{ url_for('web.company_list') }}">
+        <label for="company-search">搜索公司名称</label>
+        <div class="search-row">
+          <input id="company-search" name="q" value="{{ search }}" placeholder="输入公司名称关键词">
+          <button class="primary-button" type="submit">搜索</button>
+          {% if search %}<a class="secondary-button" href="{{ url_for('web.company_list') }}">清除</a>{% endif %}
+        </div>
+      </form>
 
       {% if companies %}
       <div class="customer-directory-head" aria-hidden="true">
@@ -56,7 +65,24 @@
         {% endfor %}
       </div>
       {% else %}
-      <div class="empty-state">尚无客户档案，请先返回企业查询页面完成查询。</div>
+      <div class="empty-state">{% if search %}没有匹配“{{ search }}”的企业。{% else %}尚无客户档案，请先返回企业查询页面完成查询。{% endif %}</div>
+      {% endif %}
+
+      {% if page_count > 1 %}
+      <nav class="pagination" aria-label="客户列表分页">
+        {% if page > 1 %}
+        <a class="secondary-button" href="{{ url_for('web.company_list', q=search, page=page - 1) if search else url_for('web.company_list', page=page - 1) }}">上一页</a>
+        {% endif %}
+        <span class="pagination-pages">
+          {% for page_number in range(1, page_count + 1) %}
+          <a class="pagination-page{% if page_number == page %} current{% endif %}" href="{{ url_for('web.company_list', q=search, page=page_number) if search else url_for('web.company_list', page=page_number) }}"{% if page_number == page %} aria-current="page"{% endif %}>{{ page_number }}</a>
+          {% endfor %}
+        </span>
+        <span>第 {{ page }} / {{ page_count }} 页</span>
+        {% if page < page_count %}
+        <a class="secondary-button" href="{{ url_for('web.company_list', q=search, page=page + 1) if search else url_for('web.company_list', page=page + 1) }}">下一页</a>
+        {% endif %}
+      </nav>
       {% endif %}
     </section>
   </main>

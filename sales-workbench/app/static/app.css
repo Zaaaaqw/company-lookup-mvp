@@ -75,6 +75,13 @@ th { color: var(--muted); font-size: 13px; }
 .recommendation-summary-item { display: block; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fbfdfc; }
 .recommendation-summary-item > span { display: block; margin-top: 7px; color: var(--muted); line-height: 1.6; }
 .empty-recommendation { color: var(--muted); }
+.customer-search-form { margin-top: 24px; }
+.customer-search-form > label { display: block; margin-bottom: 8px; font-weight: 700; }
+.pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px; padding-top: 24px; }
+.pagination span { color: var(--muted); font-weight: 700; }
+.pagination-pages { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.pagination-page { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; border: 1px solid var(--line); border-radius: 9px; text-decoration: none; }
+.pagination-page.current { border-color: var(--green); color: white; background: var(--green); }
 
 .detail-topbar { align-items: flex-end; }
 .back-link { color: var(--green-dark); text-decoration: none; font-weight: 700; }

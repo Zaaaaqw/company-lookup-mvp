@@ -8,6 +8,7 @@ from .ai_client import AIClientError, public_error_message, test_connection
 from .db import (
     add_company_contact,
     add_purchase_item,
+    count_companies,
     delete_company_contact,
     delete_purchase_item,
     get_ai_analysis,
@@ -24,6 +25,7 @@ from .secrets import delete_api_key, has_api_key, load_api_key, save_api_key
 
 
 bp = Blueprint("web", __name__)
+COMPANY_PAGE_SIZE = 20
 
 
 @bp.before_app_request
@@ -73,13 +75,32 @@ def index():
 
 @bp.get("/companies")
 def company_list():
-    companies = list_companies()
+    search = request.args.get("q", "").strip()
+    total_count = count_companies(search)
+    page_count = max(1, (total_count + COMPANY_PAGE_SIZE - 1) // COMPANY_PAGE_SIZE)
+    try:
+        page = int(request.args.get("page", "1"))
+    except ValueError:
+        page = 1
+    page = min(max(page, 1), page_count)
+    companies = list_companies(
+        search=search,
+        limit=COMPANY_PAGE_SIZE,
+        offset=(page - 1) * COMPANY_PAGE_SIZE,
+    )
     for company in companies:
         analysis = get_ai_analysis(company["id"])
         company["recommendations"] = (
             analysis.get("result", {}).get("recommendations", []) if analysis else []
         )
-    return render_template("companies.html", companies=companies)
+    return render_template(
+        "companies.html",
+        companies=companies,
+        page=page,
+        page_count=page_count,
+        search=search,
+        total_count=total_count,
+    )
 
 
 @bp.get("/settings")

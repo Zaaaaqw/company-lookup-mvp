@@ -197,6 +197,91 @@ class WebTest(unittest.TestCase):
         self.assertIn("能源管理", html)
         self.assertIn("适合统一监测厂区能源使用情况。", html)
 
+    def test_company_list_searches_by_trimmed_company_name(self):
+        upsert_company({"name": "上海安科瑞示例公司"})
+        upsert_company({"name": "上海能源示例公司"})
+        upsert_company({"name": "北京自动化示例公司"})
+
+        response = self.client.get("/companies?q=%20上海%20")
+        html = response.get_data(as_text=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('value="上海"', html)
+        self.assertIn("2 家企业", html)
+        self.assertIn("上海安科瑞示例公司", html)
+        self.assertIn("上海能源示例公司", html)
+        self.assertNotIn("北京自动化示例公司", html)
+
+    def test_company_list_treats_search_wildcards_as_company_name_text(self):
+        upsert_company({"name": "百分比%示例公司"})
+        upsert_company({"name": "普通示例公司"})
+
+        response = self.client.get("/companies?q=%25")
+        html = response.get_data(as_text=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("1 家企业", html)
+        self.assertIn("百分比%示例公司", html)
+        self.assertNotIn("普通示例公司", html)
+
+    def test_company_list_paginates_twenty_companies_and_keeps_search(self):
+        for index in range(21):
+            upsert_company(
+                {
+                    "name": f"上海分页企业{index:02d}",
+                    "queried_at": f"2026-10-{index + 1:02d}T10:00:00",
+                }
+            )
+        upsert_company({"name": "北京分页企业"})
+
+        first_response = self.client.get("/companies?q=上海")
+        first_html = first_response.get_data(as_text=True)
+        second_response = self.client.get("/companies?q=上海&page=2")
+        second_html = second_response.get_data(as_text=True)
+
+        self.assertEqual(first_response.status_code, 200)
+        self.assertEqual(first_html.count('class="customer-directory-row"'), 20)
+        self.assertIn("21 家企业", first_html)
+        self.assertIn("第 1 / 2 页", first_html)
+        self.assertIn("q=%E4%B8%8A%E6%B5%B7&amp;page=2", first_html)
+        self.assertEqual(second_response.status_code, 200)
+        self.assertEqual(second_html.count('class="customer-directory-row"'), 1)
+        self.assertIn("第 2 / 2 页", second_html)
+        self.assertIn("上海分页企业00", second_html)
+        self.assertNotIn("北京分页企业", second_html)
+
+    def test_company_list_clamps_page_to_available_range(self):
+        for index in range(21):
+            upsert_company({"name": f"边界分页企业{index:02d}"})
+
+        response = self.client.get("/companies?page=999")
+        html = response.get_data(as_text=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("第 2 / 2 页", html)
+        self.assertEqual(html.count('class="customer-directory-row"'), 1)
+
+    def test_company_list_renders_clickable_page_numbers(self):
+        for index in range(41):
+            upsert_company({"name": f"页码企业{index:02d}"})
+
+        response = self.client.get("/companies?page=2")
+        html = response.get_data(as_text=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('class="pagination-page current"', html)
+        self.assertIn('aria-current="page">2</a>', html)
+        self.assertIn('href="/companies?page=1"', html)
+        self.assertIn('href="/companies?page=3"', html)
+
+    def test_company_list_uses_first_page_for_invalid_page_value(self):
+        upsert_company({"name": "无效页码示例企业"})
+
+        response = self.client.get("/companies?page=not-a-number")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("无效页码示例企业", response.get_data(as_text=True))
+
     def test_index_exposes_csrf_token_to_javascript_fetches(self):
         response = self.client.get("/")
 

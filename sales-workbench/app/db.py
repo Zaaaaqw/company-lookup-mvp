@@ -342,10 +342,33 @@ def list_recent_companies(limit: int = 10) -> list:
     return [_company_from_row(row) for row in rows]
 
 
-def list_companies() -> list:
-    rows = get_db().execute(
-        "SELECT * FROM companies ORDER BY queried_at DESC, id DESC"
-    ).fetchall()
+def _company_name_search_pattern(search: str) -> str:
+    escaped = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def count_companies(search: str = "") -> int:
+    if search:
+        row = get_db().execute(
+            "SELECT COUNT(*) AS count FROM companies WHERE name LIKE ? ESCAPE '\\'",
+            (_company_name_search_pattern(search),),
+        ).fetchone()
+    else:
+        row = get_db().execute("SELECT COUNT(*) AS count FROM companies").fetchone()
+    return row["count"]
+
+
+def list_companies(search: str = "", limit: Optional[int] = None, offset: int = 0) -> list:
+    query = "SELECT * FROM companies"
+    parameters = []
+    if search:
+        query += " WHERE name LIKE ? ESCAPE '\\'"
+        parameters.append(_company_name_search_pattern(search))
+    query += " ORDER BY queried_at DESC, id DESC"
+    if limit is not None:
+        query += " LIMIT ? OFFSET ?"
+        parameters.extend((limit, offset))
+    rows = get_db().execute(query, parameters).fetchall()
     return [_company_from_row(row) for row in rows]
 
 
