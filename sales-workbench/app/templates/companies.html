@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>客户列表 · 销售企业工作台</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+  <header class="topbar detail-topbar">
+    <div>
+      <a class="back-link" href="{{ url_for('web.index') }}">返回企业查询</a>
+      <h1>客户列表</h1>
+    </div>
+    <span class="local-badge">{{ companies|length }} 家企业</span>
+  </header>
+
+  <main class="page-shell">
+    <section class="recent-section customer-directory" aria-labelledby="company-list-title">
+      <div class="section-heading">
+        <div>
+          <p class="section-kicker">CUSTOMER DIRECTORY</p>
+          <h2 id="company-list-title">企业与产品推荐</h2>
+        </div>
+        <span class="muted">点击企业进入详细页面</span>
+      </div>
+
+      {% if companies %}
+      <div class="customer-directory-head" aria-hidden="true">
+        <span>公司名称</span>
+        <span>推荐产品明细</span>
+        <span>采购状态</span>
+      </div>
+      <div class="customer-directory-list">
+        {% for company in companies %}
+        <a class="customer-directory-row" href="{{ url_for('web.company_detail', company_id=company.id) }}" aria-label="查看 {{ company.name }} 详细信息">
+          <span class="customer-name-cell">
+            <strong>{{ company.name }}</strong>
+            <small>{{ company.industry or '行业待补充' }}</small>
+          </span>
+          <span class="recommendation-summary">
+            {% if company.recommendations %}
+              {% for recommendation in company.recommendations[:5] %}
+              <span class="recommendation-summary-item">
+                <strong>{{ recommendation.get('name', '') }}</strong>
+                {% if recommendation.get('category') %}<small>{{ recommendation.get('category', '') }}</small>{% endif %}
+                {% if recommendation.get('reason') %}<span>{{ recommendation.get('reason', '') }}</span>{% endif %}
+              </span>
+              {% endfor %}
+            {% else %}
+              <span class="empty-recommendation">待生成 AI 推荐</span>
+            {% endif %}
+          </span>
+          <span class="status-pill purchase-status">{{ company.purchase_status or '未采购' }}</span>
+        </a>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty-state">尚无客户档案，请先返回企业查询页面完成查询。</div>
+      {% endif %}
+    </section>
+  </main>
+</body>
+</html>

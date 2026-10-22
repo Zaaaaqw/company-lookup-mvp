@@ -16,6 +16,7 @@ from app.db import (
     list_company_contacts,
     list_purchase_items,
     save_ai_analysis,
+    set_purchase_status,
     update_ai_run,
     update_query,
     upsert_company,
@@ -136,6 +137,65 @@ class WebTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('href="/settings"', html)
         self.assertIn("AI 设置", html)
+
+    def test_index_links_to_company_list(self):
+        response = self.client.get("/")
+
+        html = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('href="/companies"', html)
+        self.assertIn("客户列表", html)
+
+    def test_company_list_renders_all_companies_with_detail_links_and_statuses(self):
+        ids = []
+        for index in range(11):
+            ids.append(
+                upsert_company(
+                    {
+                        "name": f"列表企业{index}",
+                        "industry": "制造业",
+                        "queried_at": f"2026-10-{index + 1:02d}T10:00:00",
+                    }
+                )
+            )
+        set_purchase_status(ids[0], "已采购")
+
+        response = self.client.get("/companies")
+        html = response.get_data(as_text=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("11 家企业", html)
+        self.assertIn("列表企业0", html)
+        self.assertIn("列表企业10", html)
+        self.assertIn(f'href="/companies/{ids[0]}"', html)
+        self.assertIn("制造业", html)
+        self.assertIn("已采购", html)
+        self.assertIn("未采购", html)
+        self.assertIn("待生成 AI 推荐", html)
+
+    def test_company_list_renders_latest_ai_recommendation_details(self):
+        company_id = upsert_company({"name": "推荐列表企业"})
+        save_ai_analysis(
+            company_id,
+            "deepseek-chat",
+            {
+                "recommendations": [
+                    {
+                        "name": "AcrelEMS 企业微电网能效管理平台",
+                        "category": "能源管理",
+                        "reason": "适合统一监测厂区能源使用情况。",
+                    }
+                ]
+            },
+        )
+
+        response = self.client.get("/companies")
+        html = response.get_data(as_text=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("AcrelEMS 企业微电网能效管理平台", html)
+        self.assertIn("能源管理", html)
+        self.assertIn("适合统一监测厂区能源使用情况。", html)
 
     def test_index_exposes_csrf_token_to_javascript_fetches(self):
         response = self.client.get("/")

@@ -342,6 +342,13 @@ def list_recent_companies(limit: int = 10) -> list:
     return [_company_from_row(row) for row in rows]
 
 
+def list_companies() -> list:
+    rows = get_db().execute(
+        "SELECT * FROM companies ORDER BY queried_at DESC, id DESC"
+    ).fetchall()
+    return [_company_from_row(row) for row in rows]
+
+
 def create_query(query: str) -> int:
     now = _now()
     cursor = get_db().execute(

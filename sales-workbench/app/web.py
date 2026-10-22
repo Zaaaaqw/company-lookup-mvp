@@ -15,6 +15,7 @@ from .db import (
     get_company,
     get_query,
     list_company_contacts,
+    list_companies,
     list_purchase_items,
     list_recent_companies,
     set_purchase_status,
@@ -68,6 +69,17 @@ def _ai_service():
 @bp.get("/")
 def index():
     return render_template("index.html", companies=list_recent_companies())
+
+
+@bp.get("/companies")
+def company_list():
+    companies = list_companies()
+    for company in companies:
+        analysis = get_ai_analysis(company["id"])
+        company["recommendations"] = (
+            analysis.get("result", {}).get("recommendations", []) if analysis else []
+        )
+    return render_template("companies.html", companies=companies)
 
 
 @bp.get("/settings")

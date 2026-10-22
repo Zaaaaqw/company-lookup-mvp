@@ -63,6 +63,19 @@ th { color: var(--muted); font-size: 13px; }
 .purchase-status { color: var(--green-dark); font-weight: 700; }
 .empty-state, .empty-inline { padding: 32px 0; color: var(--muted); }
 
+.customer-directory-head, .customer-directory-row {
+  display: grid; grid-template-columns: minmax(220px, 1fr) minmax(360px, 2fr) 140px; gap: 24px;
+}
+.customer-directory-head { margin-top: 24px; padding: 0 18px 12px; color: var(--muted); font-size: 13px; font-weight: 700; }
+.customer-directory-list { border-top: 1px solid var(--line); }
+.customer-directory-row { align-items: start; padding: 22px 18px; border-bottom: 1px solid var(--line); text-decoration: none; }
+.customer-directory-row:hover { background: #fbfdfc; }
+.customer-name-cell small, .recommendation-summary-item small { display: block; margin-top: 6px; color: var(--muted); }
+.recommendation-summary { display: grid; gap: 10px; }
+.recommendation-summary-item { display: block; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fbfdfc; }
+.recommendation-summary-item > span { display: block; margin-top: 7px; color: var(--muted); line-height: 1.6; }
+.empty-recommendation { color: var(--muted); }
+
 .detail-topbar { align-items: flex-end; }
 .back-link { color: var(--green-dark); text-decoration: none; font-weight: 700; }
 .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
@@ -120,6 +133,8 @@ dd { margin: 7px 0 0; line-height: 1.7; overflow-wrap: anywhere; }
   .search-row { flex-direction: column; }
   .search-row input { min-height: 46px; }
   .company-row { grid-template-columns: 1fr; gap: 8px; }
+  .customer-directory-head { display: none; }
+  .customer-directory-row { grid-template-columns: 1fr; gap: 14px; padding-inline: 6px; }
   .detail-grid, .field-grid { grid-template-columns: 1fr; }
   .detail-section:nth-child(2), .field-grid .wide { grid-column: auto; }
   .management-section { grid-column: auto; }
