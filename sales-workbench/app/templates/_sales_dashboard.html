@@ -1,0 +1,20 @@
+<section class="recent-section" aria-labelledby="sales-overview">
+  <div class="section-heading"><div><p class="section-kicker">DAILY WORK</p><h2 id="sales-overview">今日销售工作台</h2></div><span class="muted">{{ daily.day }} · 北京时间</span></div>
+  <div class="sales-metrics">
+    <a href="{{ url_for('sales.daily_customers', date=daily.day) }}"><span>今日新增公司</span><strong>{{ daily.companies|length }}</strong></a>
+    <a href="{{ url_for('sales.daily_customers', date=daily.day) }}#new-contacts"><span>今日新增联系人</span><strong>{{ daily.contacts|length }}</strong></a>
+    <a href="#today-tasks"><span>今日待办</span><strong>{{ today_tasks|length }}</strong></a>
+    <a href="#overdue-tasks"><span>已逾期</span><strong>{{ overdue_tasks|length }}</strong></a>
+  </div>
+  <a class="back-link" href="{{ url_for('sales.daily_customers', date=daily.day) }}">选择日期查看新增明细 →</a>
+  <div class="sales-task-columns">
+    {% for heading, key, items in [('今日待办', 'today-tasks', today_tasks), ('已逾期', 'overdue-tasks', overdue_tasks)] %}
+    <section id="{{ key }}"><h3>{{ heading }} · {{ items|length }}</h3>
+      {% for task in items %}<article class="task-card" data-task-id="{{ task.id }}">
+        <a class="back-link" href="{{ url_for('web.company_detail', company_id=task.company_id, _anchor='task-' ~ task.id) }}">{{ task.company_name }}</a>
+        <p class="preserve-lines">{{ task.subject }}</p><p class="muted">{{ task.due_at|replace('T', ' ') }} · {{ task.contact_name or '公司' }} · {{ task.purchase_status }}</p>
+        <a class="secondary-button" href="{{ url_for('web.company_detail', company_id=task.company_id, _anchor='task-' ~ task.id) }}">记录回访／完成／延期</a>
+      </article>{% else %}<p class="muted">暂无{{ heading }}事项。</p>{% endfor %}
+    </section>{% endfor %}
+  </div>
+</section>

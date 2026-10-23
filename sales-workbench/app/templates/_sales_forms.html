@@ -1,0 +1,16 @@
+{% macro contact_field(contacts, selected='', old_name='') %}
+<label>对接联系人
+  <select name="contact_id">
+    <option value="">公司（暂不指定联系人）</option>
+    {% if selected and selected not in contacts|map(attribute='id')|list %}<option value="{{ selected }}" selected>{{ old_name }}（历史联系人）</option>{% endif %}
+    {% for person in contacts %}<option value="{{ person.id }}" {% if selected == person.id %}selected{% endif %}>{{ person.name }}</option>{% endfor %}
+  </select>
+</label>
+{% endmacro %}
+
+{% macro communication_fields(channels, local_now, record=none) %}
+<label>沟通时间（北京时间）<input type="datetime-local" name="occurred_at" value="{{ record.occurred_at if record else local_now }}" required></label>
+<label>沟通方式<select name="channel">{% for channel in channels %}<option {% if record and record.channel == channel %}selected{% endif %}>{{ channel }}</option>{% endfor %}</select></label>
+<label class="wide">沟通内容<textarea name="content" rows="3" maxlength="10000" required>{{ record.content if record else '' }}</textarea></label>
+<label class="wide">下一步行动<textarea name="next_action" rows="2" maxlength="2000">{{ record.next_action if record else '' }}</textarea></label>
+{% endmacro %}

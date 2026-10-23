@@ -1,0 +1,72 @@
+{% from '_sales_forms.html' import contact_field, communication_fields %}
+<section class="detail-section sales-section" id="sales-followup">
+  <div class="section-heading"><div><p class="section-kicker">SALES FOLLOW-UP</p><h2>客户跟进</h2></div><a class="back-link" href="{{ url_for('web.company_list') }}">客户列表</a></div>
+  <form class="status-form sales-stage-form" method="post" action="{{ url_for('sales.stage', company_id=company.id) }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <label for="sales-stage">跟进阶段</label>
+    <select id="sales-stage" name="stage">{% for stage in stages %}<option {% if company.sales_stage == stage %}selected{% endif %}>{{ stage }}</option>{% endfor %}</select>
+    <button class="primary-button">保存跟进阶段</button><span class="muted">独立于采购状态，不会更改采购记录。</span>
+  </form>
+  <h3>安排回访</h3>
+  <form class="sales-form" method="post" action="{{ url_for('sales.add_task', company_id=company.id) }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    {{ contact_field(contacts) }}
+    <label>回访时间（北京时间）<input type="datetime-local" name="due_at" required></label>
+    <label class="wide">回访事项<input name="subject" maxlength="1000" placeholder="例如：确认选型、跟进报价、询问测试进度" required></label>
+    <button class="primary-button">添加回访待办</button>
+  </form>
+  <p class="muted">提醒在工作台内显示。程序关闭期间不推送通知，再次打开时显示逾期事项。</p>
+  <div class="task-list">
+    {% for task in tasks %}
+    <article class="task-card" id="task-{{ task.id }}">
+      <div class="section-heading"><strong>{{ task.subject }}</strong><span class="status-pill {% if task.status == 'pending' and task.due_at[:10] < local_now[:10] %}overdue{% endif %}">{{ {'pending': '待回访', 'completed': '已完成', 'cancelled': '已取消'}[task.status] }}</span></div>
+      <p>{{ task.due_at|replace('T', ' ') }} · {{ task.contact_name or '公司' }}{% if task.status == 'pending' and task.due_at[:10] < local_now[:10] %} · 已逾期{% endif %}</p>
+      {% if task.status == 'pending' %}
+      <details><summary>完成回访／记录沟通／安排下次</summary>
+        <form class="sales-form" method="post" action="{{ url_for('sales.update_task', company_id=company.id, task_id=task.id, action='complete') }}">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+          <label>沟通时间（北京时间）<input type="datetime-local" name="occurred_at" value="{{ local_now }}"></label>
+          <label>沟通方式<select name="channel">{% for channel in channels %}<option>{{ channel }}</option>{% endfor %}</select></label>
+          <label class="wide">本次沟通内容（选填）<textarea name="content" rows="3" maxlength="10000"></textarea></label>
+          <label class="wide">下一步行动<input name="next_action" maxlength="2000"></label>
+          <label>下次回访时间（选填）<input type="datetime-local" name="next_due_at"></label>
+          <label>下次回访事项（安排时间后必填）<input name="next_subject" maxlength="1000"></label>
+          <button class="primary-button">确认完成回访</button>
+        </form>
+      </details>
+      <details><summary>延期</summary><form class="sales-form" method="post" action="{{ url_for('sales.update_task', company_id=company.id, task_id=task.id, action='postpone') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><label>新的回访时间<input type="datetime-local" name="due_at" required></label><button class="secondary-button">确认延期</button>
+      </form></details>
+      <details><summary>取消此回访</summary><form method="post" action="{{ url_for('sales.update_task', company_id=company.id, task_id=task.id, action='cancel') }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><p>取消后不再显示于今日待办，历史记录仍保留。</p><button class="secondary-button">确认取消</button></form></details>
+      {% endif %}
+    </article>
+    {% else %}<p class="empty-inline">尚未安排回访。</p>{% endfor %}
+  </div>
+</section>
+
+<section class="detail-section sales-section" id="communications">
+  <h2>沟通记录时间线</h2>
+  <form class="sales-form" method="post" action="{{ url_for('sales.add_communication', company_id=company.id) }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    {{ contact_field(contacts) }}
+    {{ communication_fields(channels, local_now) }}
+    <button class="primary-button">保存沟通记录</button>
+  </form>
+  <p class="muted">记录按沟通时间倒序排列；仅保存在本机，不自动发送给云端 AI。</p>
+  <ol class="communication-timeline">
+    {% for record in communications %}
+    <li>
+      <strong>{{ record.occurred_at|replace('T', ' ') }} · {{ record.channel }} · {{ record.contact_name or '公司' }}</strong>
+      <p class="preserve-lines">{{ record.content }}</p>
+      {% if record.next_action %}<p class="preserve-lines muted">下一步：{{ record.next_action }}</p>{% endif %}
+      <details><summary>修改记录</summary><form class="sales-form" method="post" action="{{ url_for('sales.edit_communication', company_id=company.id, record_id=record.id) }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        {{ contact_field(contacts, record.contact_id, record.contact_name) }}
+        {{ communication_fields(channels, local_now, record) }}
+        <button class="secondary-button">保存修改</button>
+      </form></details>
+      <details><summary>删除记录</summary><form method="post" action="{{ url_for('sales.delete_communication', company_id=company.id, record_id=record.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><p>此操作会永久删除这条沟通记录。</p><button class="secondary-button">确认删除</button></form></details>
+    </li>
+    {% else %}<li class="empty-inline">尚无沟通记录。</li>{% endfor %}
+  </ol>
+</section>

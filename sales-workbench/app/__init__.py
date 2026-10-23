@@ -146,6 +146,8 @@ def create_app(config: Optional[dict] = None) -> Flask:
     from .web import bp
 
     app.register_blueprint(bp)
+    from .sales_web import bp as sales_bp
+    app.register_blueprint(sales_bp)
 
     @app.context_processor
     def inject_csrf_token():

@@ -26,6 +26,7 @@
   </header>
 
   <main class="page-shell detail-grid">
+    {% include '_sales_detail.html' %}
     <section class="detail-section">
       <h2>企业概览</h2>
       <dl class="field-grid">
@@ -37,7 +38,7 @@
       </dl>
     </section>
 
-    <section class="detail-section">
+    <section class="detail-section business-section">
       <h2>工商信息</h2>
       <dl class="field-grid">
         <div><dt>统一社会信用代码</dt><dd>{{ company.credit_code or '暂无数据' }}</dd></div>

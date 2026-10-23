@@ -158,6 +158,38 @@ def init_db() -> None:
         get_db().execute(
             "ALTER TABLE companies ADD COLUMN purchase_status TEXT NOT NULL DEFAULT '未采购'"
         )
+    if "sales_stage" not in columns:
+        get_db().execute("ALTER TABLE companies ADD COLUMN sales_stage TEXT NOT NULL DEFAULT '待联系'")
+    get_db().executescript("""
+        CREATE TABLE IF NOT EXISTS communication_records (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            company_id INTEGER NOT NULL REFERENCES companies(id),
+            contact_id INTEGER,
+            contact_name TEXT NOT NULL DEFAULT '',
+            occurred_at TEXT NOT NULL,
+            channel TEXT NOT NULL,
+            content TEXT NOT NULL,
+            next_action TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS communication_company_time
+            ON communication_records(company_id, occurred_at DESC, id DESC);
+        CREATE TABLE IF NOT EXISTS followup_tasks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            company_id INTEGER NOT NULL REFERENCES companies(id),
+            contact_id INTEGER,
+            contact_name TEXT NOT NULL DEFAULT '',
+            due_at TEXT NOT NULL,
+            subject TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending',
+            completed_at TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS followup_due ON followup_tasks(status, due_at);
+        CREATE INDEX IF NOT EXISTS followup_company ON followup_tasks(company_id, status, due_at);
+    """)
     get_db().commit()
 
 
@@ -347,23 +379,27 @@ def _company_name_search_pattern(search: str) -> str:
     return f"%{escaped}%"
 
 
-def count_companies(search: str = "") -> int:
+def _company_filter(search: str, stage: str):
+    clauses, parameters = [], []
     if search:
-        row = get_db().execute(
-            "SELECT COUNT(*) AS count FROM companies WHERE name LIKE ? ESCAPE '\\'",
-            (_company_name_search_pattern(search),),
-        ).fetchone()
-    else:
-        row = get_db().execute("SELECT COUNT(*) AS count FROM companies").fetchone()
+        clauses.append("name LIKE ? ESCAPE '\\'")
+        parameters.append(_company_name_search_pattern(search))
+    if stage:
+        clauses.append("sales_stage = ?")
+        parameters.append(stage)
+    return (" WHERE " + " AND ".join(clauses) if clauses else ""), parameters
+
+
+def count_companies(search: str = "", stage: str = "") -> int:
+    where, parameters = _company_filter(search, stage)
+    row = get_db().execute("SELECT COUNT(*) AS count FROM companies" + where, parameters).fetchone()
     return row["count"]
 
 
-def list_companies(search: str = "", limit: Optional[int] = None, offset: int = 0) -> list:
-    query = "SELECT * FROM companies"
-    parameters = []
-    if search:
-        query += " WHERE name LIKE ? ESCAPE '\\'"
-        parameters.append(_company_name_search_pattern(search))
+def list_companies(search: str = "", limit: Optional[int] = None, offset: int = 0, stage: str = "") -> list:
+    where, parameters = _company_filter(search, stage)
+    query = """SELECT companies.*, (SELECT MIN(due_at) FROM followup_tasks
+        WHERE company_id=companies.id AND status='pending') AS next_followup_at FROM companies""" + where
     query += " ORDER BY queried_at DESC, id DESC"
     if limit is not None:
         query += " LIMIT ? OFFSET ?"

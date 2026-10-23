@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>每日新增客户 · 销售工作台</title><link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}"></head>
+<body><header class="topbar"><div><a class="back-link" href="{{ url_for('web.index') }}">返回销售工作台</a><h1>每日新增客户</h1></div><span class="local-badge">北京时间</span></header>
+<main class="page-shell"><section class="recent-section">
+  <form class="sales-form" method="get" action="{{ url_for('sales.daily_customers') }}"><label>统计日期<input name="date" type="date" value="{{ day }}" required></label><button class="primary-button">查看统计</button></form>
+  <p class="muted">按首次建档时间统计当前保留的公司与联系人；重复查询公司不增加数量。此处新增联系人不等同于已加微信。</p>
+  <h2>新增公司：{{ companies|length }}</h2>
+  {% for company in companies %}<p><a class="back-link" href="{{ url_for('web.company_detail', company_id=company.id) }}">{{ company.name }}</a></p>{% else %}<p class="empty-inline">该日没有新增公司。</p>{% endfor %}
+  <h2 id="new-contacts">新增联系人：{{ contacts|length }}</h2>
+  {% for contact in contacts %}<article class="task-card"><a class="back-link" href="{{ url_for('web.company_detail', company_id=contact.company_id) }}">{{ contact.company_name }}</a><p>{{ contact.name }} · {{ contact.contact or '暂无联系方式' }}</p></article>{% else %}<p class="empty-inline">该日没有新增联系人。</p>{% endfor %}
+</section></main></body></html>

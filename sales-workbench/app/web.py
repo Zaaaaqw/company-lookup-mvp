@@ -22,6 +22,7 @@ from .db import (
     set_purchase_status,
 )
 from .secrets import delete_api_key, has_api_key, load_api_key, save_api_key
+from . import sales
 
 
 bp = Blueprint("web", __name__)
@@ -70,13 +71,16 @@ def _ai_service():
 
 @bp.get("/")
 def index():
-    return render_template("index.html", companies=list_recent_companies())
+    return render_template("index.html", companies=list_recent_companies(), **sales.dashboard())
 
 
 @bp.get("/companies")
 def company_list():
     search = request.args.get("q", "").strip()
-    total_count = count_companies(search)
+    stage = request.args.get("stage", "").strip()
+    if stage and stage not in sales.STAGES:
+        return render_template('sales_error.html', message='请选择有效跟进阶段'), 400
+    total_count = count_companies(search, stage)
     page_count = max(1, (total_count + COMPANY_PAGE_SIZE - 1) // COMPANY_PAGE_SIZE)
     try:
         page = int(request.args.get("page", "1"))
@@ -87,6 +91,7 @@ def company_list():
         search=search,
         limit=COMPANY_PAGE_SIZE,
         offset=(page - 1) * COMPANY_PAGE_SIZE,
+        stage=stage,
     )
     for company in companies:
         analysis = get_ai_analysis(company["id"])
@@ -100,6 +105,8 @@ def company_list():
         page_count=page_count,
         search=search,
         total_count=total_count,
+        stage=stage,
+        stages=sales.STAGES,
     )
 
 
@@ -277,4 +284,5 @@ def company_detail(company_id):
         analysis=get_ai_analysis(company_id),
         purchase_items=list_purchase_items(company_id),
         contacts=list_company_contacts(company_id),
+        **sales.company_sales(company_id),
     )
