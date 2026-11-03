@@ -1,4 +1,3 @@
-from datetime import date
 from io import BytesIO
 from pathlib import Path
 from secrets import compare_digest
@@ -126,7 +125,7 @@ def export_company_status():
         BytesIO(content),
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         as_attachment=True,
-        download_name=export_filename(date.today()),
+        download_name=export_filename(sales.beijing_now().date()),
         max_age=0,
     )
 

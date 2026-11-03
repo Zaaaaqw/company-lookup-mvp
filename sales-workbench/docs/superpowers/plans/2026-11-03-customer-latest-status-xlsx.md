@@ -205,4 +205,3 @@ git add README.md packaging/CompanyLookupMVP.iss packaging/build-installer.ps1 t
 git commit -m "release: prepare company workbench 0.5.0"
 git push origin codex/company-lookup-mvp
 ```
-

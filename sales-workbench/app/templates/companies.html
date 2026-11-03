@@ -53,7 +53,7 @@
           <span class="customer-name-cell">
             <strong>{{ company.name }}</strong>
             <small>{{ company.industry or '行业待补充' }}</small>
-            <small>查询日期：{{ company.queried_at[:10] }}</small>
+            <small>查询日期：{{ company.queried_date }}</small>
           </span>
           <span class="recommendation-summary">
             {% if company.recommendations %}

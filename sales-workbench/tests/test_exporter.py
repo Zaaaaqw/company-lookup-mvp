@@ -76,7 +76,7 @@ class ExportQueryTest(unittest.TestCase):
 
     def test_no_communication_and_deleted_contact_have_safe_blanks(self):
         no_record = db_module.upsert_company(
-            {"name": "尚未沟通公司", "queried_at": "2026-11-03T01:23:00+00:00"}
+            {"name": "尚未沟通公司", "queried_at": "2026-11-03T18:23:00+00:00"}
         )
         deleted = db_module.upsert_company(
             {"name": "联系人已删除公司", "queried_at": "2026-11-03T01:00:00+00:00"}
@@ -96,7 +96,7 @@ class ExportQueryTest(unittest.TestCase):
         self.assertEqual(rows["尚未沟通公司"]["communication_content"], "")
         self.assertEqual(rows["尚未沟通公司"]["position"], "")
         self.assertEqual(rows["尚未沟通公司"]["phone"], "")
-        self.assertEqual(rows["尚未沟通公司"]["date"], "2026-11-03")
+        self.assertEqual(rows["尚未沟通公司"]["date"], "2026-11-04")
         self.assertEqual(rows["联系人已删除公司"]["communication_content"], "保留的沟通内容")
         self.assertEqual(rows["联系人已删除公司"]["position"], "")
         self.assertEqual(rows["联系人已删除公司"]["phone"], "")

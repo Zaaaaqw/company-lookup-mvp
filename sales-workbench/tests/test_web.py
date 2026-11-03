@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from datetime import date
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
@@ -974,7 +975,9 @@ class WebTest(unittest.TestCase):
         )
         db_module.get_db().commit()
 
-        response = self.client.get("/companies/export.xlsx?q=导出&stage=已报价")
+        with patch("app.web.sales.beijing_now") as now:
+            now.return_value.date.return_value = date(2026, 11, 4)
+            response = self.client.get("/companies/export.xlsx?q=导出&stage=已报价")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
@@ -983,6 +986,7 @@ class WebTest(unittest.TestCase):
         )
         self.assertTrue(response.data.startswith(b"PK"))
         self.assertIn("filename*=UTF-8''", response.headers["Content-Disposition"])
+        self.assertIn("2026-11-04", response.headers["Content-Disposition"])
         workbook = load_workbook(BytesIO(response.data))
         sheet = workbook["客户最新状态"]
         self.assertEqual(sheet.max_row, 2)
@@ -1001,7 +1005,7 @@ class WebTest(unittest.TestCase):
 
     def test_query_timestamps_render_as_dates_while_sales_times_keep_minutes(self):
         company_id = upsert_company(
-            {"name": "日期显示公司", "queried_at": "2026-11-03T02:50:57+00:00"}
+            {"name": "日期显示公司", "queried_at": "2026-11-03T18:50:57+00:00"}
         )
         from app import db as db_module
 
@@ -1019,8 +1023,8 @@ class WebTest(unittest.TestCase):
         ]
 
         for html in pages:
-            self.assertIn("2026-11-03", html)
-            self.assertNotIn("2026-11-03T02:50:57+00:00", html)
+            self.assertIn("2026-11-04", html)
+            self.assertNotIn("2026-11-03T18:50:57+00:00", html)
         detail = pages[2]
         self.assertIn("2026-11-02 10:30", detail)
         self.assertIn("2026-11-04 09:45", detail)

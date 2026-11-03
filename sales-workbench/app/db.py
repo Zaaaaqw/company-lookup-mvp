@@ -1,6 +1,6 @@
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -41,10 +41,21 @@ QUERY_UPDATE_FIELDS = {
 AI_RUN_UPDATE_FIELDS = {"status", "error_message"}
 PURCHASE_STATUSES = {"未采购", "已采购"}
 CUSTOMER_NATURES = {"", "甲方", "总包"}
+BEIJING = timezone(timedelta(hours=8))
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _beijing_date(value: str) -> str:
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except (AttributeError, ValueError):
+        return (value or "")[:10]
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone(BEIJING)
+    return parsed.date().isoformat()
 
 
 def _normalize_name(name: str) -> str:
@@ -307,6 +318,7 @@ def _company_from_row(row: Optional[sqlite3.Row]) -> Optional[dict]:
         return None
     company = dict(row)
     company.pop("normalized_name", None)
+    company["queried_date"] = _beijing_date(company["queried_at"])
     for field in COMPANY_JSON_FIELDS:
         company[field] = json.loads(company[field])
     return company
@@ -445,7 +457,7 @@ def list_latest_status_export(search: str = "", stage: str = "") -> list[dict]:
             COALESCE(latest.content, '') AS communication_content,
             COALESCE(person.position, '') AS position,
             COALESCE(person.contact, '') AS phone,
-            SUBSTR(COALESCE(latest.occurred_at, companies.queried_at), 1, 10) AS date
+            COALESCE(latest.occurred_at, companies.queried_at) AS date
         FROM companies
         LEFT JOIN communication_records AS latest ON latest.id = (
             SELECT record.id FROM communication_records AS record
@@ -459,7 +471,10 @@ def list_latest_status_export(search: str = "", stage: str = "") -> list[dict]:
         + " ORDER BY companies.queried_at DESC, companies.id DESC",
         parameters,
     ).fetchall()
-    return [dict(row) for row in rows]
+    result = [dict(row) for row in rows]
+    for row in result:
+        row["date"] = _beijing_date(row["date"])
+    return result
 
 
 def create_query(query: str) -> int:
