@@ -841,6 +841,43 @@ class WebTest(unittest.TestCase):
         self.assertEqual(list_company_contacts(company_id)[0]["contact"], "1380013" + "8000")
         self.assertEqual(list_company_contacts(company_id)[0]["needs"], "电表")
 
+    def test_sales_profile_and_contact_position_forms(self):
+        company_id = upsert_company({"name": "导出信息公司", "status": "存续"})
+
+        profile_response = self.client.post(
+            f"/companies/{company_id}/sales-profile",
+            data={"project_name": "  数据中心项目  ", "customer_nature": "  总包  "},
+        )
+        contact_response = self.client.post(
+            f"/companies/{company_id}/contacts",
+            data={"name": "  李经理  ", "position": "  项目负责人  ", "contact": "  ", "needs": ""},
+        )
+
+        self.assertEqual(profile_response.status_code, 302)
+        self.assertEqual(contact_response.status_code, 302)
+        self.assertEqual(get_company(company_id)["project_name"], "数据中心项目")
+        self.assertEqual(get_company(company_id)["customer_nature"], "总包")
+        contact = list_company_contacts(company_id)[0]
+        self.assertEqual(contact["position"], "项目负责人")
+        self.assertEqual(contact["contact"], "")
+
+        html = self.client.get(f"/companies/{company_id}").get_data(as_text=True)
+        self.assertIn("项目名称", html)
+        self.assertIn("性质（甲方/总包）", html)
+        self.assertIn("职位", html)
+        self.assertIn("电话（选填）", html)
+
+    def test_sales_profile_rejects_invalid_nature_without_mutation(self):
+        company_id = upsert_company({"name": "性质校验公司", "status": "存续"})
+
+        response = self.client.post(
+            f"/companies/{company_id}/sales-profile",
+            data={"project_name": "不应保存", "customer_nature": "经销商"},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(get_company(company_id).get("project_name", ""), "")
+
     def test_blank_required_follow_up_fields_are_rejected(self):
         company_id = upsert_company({"name": "校验示例公司", "status": "存续"})
 

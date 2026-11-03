@@ -152,6 +152,18 @@
     </section>
 
     <section class="detail-section management-section">
+      <h2>项目与客户性质</h2>
+      <form class="management-form" method="post" action="{{ url_for('web.update_sales_profile', company_id=company.id) }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <div class="follow-up-fields contact-fields">
+          <div><label for="project-name">项目名称</label><input id="project-name" name="project_name" value="{{ company.project_name }}"></div>
+          <div><label for="customer-nature">性质（甲方/总包）</label><select id="customer-nature" name="customer_nature"><option value="">未设置</option><option value="甲方" {% if company.customer_nature == '甲方' %}selected{% endif %}>甲方</option><option value="总包" {% if company.customer_nature == '总包' %}selected{% endif %}>总包</option></select></div>
+        </div>
+        <button class="primary-button" type="submit">保存项目信息</button>
+      </form>
+    </section>
+
+    <section class="detail-section management-section">
       <h2>采购状态</h2>
       <form class="status-form" method="post" action="{{ url_for('web.update_purchase_status', company_id=company.id) }}">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
@@ -201,11 +213,11 @@
       {% if contacts %}
       <div class="table-wrap">
         <table>
-          <thead><tr><th>姓名</th><th>联系方式</th><th>需求</th><th>操作</th></tr></thead>
+          <thead><tr><th>姓名</th><th>职位</th><th>电话</th><th>需求</th><th>操作</th></tr></thead>
           <tbody>
             {% for person in contacts %}
             <tr>
-              <td>{{ person.name }}</td><td>{{ person.contact or '—' }}</td><td>{{ person.needs or '—' }}</td>
+              <td>{{ person.name }}</td><td>{{ person.position or '—' }}</td><td>{{ person.contact or '—' }}</td><td>{{ person.needs or '—' }}</td>
               <td><form method="post" action="{{ url_for('web.remove_company_contact', company_id=company.id, contact_id=person.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button class="secondary-button" type="submit">删除</button></form></td>
             </tr>
             {% endfor %}
@@ -219,7 +231,8 @@
         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <div class="follow-up-fields contact-fields">
           <div><label for="contact-name">姓名</label><input id="contact-name" name="name" required></div>
-          <div><label for="contact-value">联系方式</label><input id="contact-value" name="contact"></div>
+          <div><label for="contact-position">职位</label><input id="contact-position" name="position"></div>
+          <div><label for="contact-value">电话（选填）</label><input id="contact-value" name="contact"></div>
           <div><label for="contact-needs">需求</label><input id="contact-needs" name="needs"></div>
         </div>
         <button class="primary-button" type="submit">添加联系人</button>

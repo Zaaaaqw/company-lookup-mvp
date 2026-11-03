@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from app import create_app
+from app import db as db_module
 from app.db import (
     complete_ai_analysis_run,
     create_ai_run,
@@ -127,6 +128,39 @@ class DatabaseTest(unittest.TestCase):
         companies = list_recent_companies()
 
         self.assertEqual([item["id"] for item in companies], [new_id, old_id])
+
+    def test_export_fields_migrate_and_round_trip(self):
+        company_columns = {
+            row["name"] for row in db_module.get_db().execute("PRAGMA table_info(companies)")
+        }
+        contact_columns = {
+            row["name"]
+            for row in db_module.get_db().execute("PRAGMA table_info(company_contacts)")
+        }
+        self.assertIn("project_name", company_columns)
+        self.assertIn("customer_nature", company_columns)
+        self.assertIn("position", contact_columns)
+
+        company_id = upsert_company({"name": "导出字段公司"})
+        db_module.update_company_sales_profile(company_id, "配电改造项目", "甲方")
+        contact_id = add_company_contact(
+            company_id,
+            {"name": "王经理", "position": "项目经理", "contact": "0013800"},
+        )
+
+        init_db()
+        init_db()
+
+        company = get_company(company_id)
+        contact = list_company_contacts(company_id)[0]
+        self.assertEqual(company["project_name"], "配电改造项目")
+        self.assertEqual(company["customer_nature"], "甲方")
+        self.assertEqual(contact["id"], contact_id)
+        self.assertEqual(contact["position"], "项目经理")
+        self.assertEqual(contact["contact"], "0013800")
+
+        with self.assertRaises(ValueError):
+            db_module.update_company_sales_profile(company_id, "项目", "经销商")
 
     def test_query_status_and_json_fields_update(self):
         query_id = create_query("示例公司")

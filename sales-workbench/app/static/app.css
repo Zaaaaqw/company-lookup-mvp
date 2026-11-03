@@ -126,7 +126,7 @@ dd { margin: 7px 0 0; line-height: 1.7; overflow-wrap: anywhere; }
 .management-section h2 { margin-bottom: 18px; }
 .status-form, .management-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
 .status-form label, .management-form label { display: block; margin-bottom: 8px; color: var(--muted); font-size: 13px; font-weight: 700; }
-.status-form select, .follow-up-fields input { min-height: 44px; width: 100%; border: 1px solid #cfd8d4; border-radius: 10px; padding: 0 12px; background: white; }
+.status-form select, .follow-up-fields input, .follow-up-fields select { min-height: 44px; width: 100%; border: 1px solid #cfd8d4; border-radius: 10px; padding: 0 12px; background: white; }
 .status-form select { width: auto; min-width: 160px; }
 .follow-up-fields { display: grid; flex: 1 1 720px; gap: 12px; }
 .purchase-fields { grid-template-columns: repeat(5, minmax(120px, 1fr)); }

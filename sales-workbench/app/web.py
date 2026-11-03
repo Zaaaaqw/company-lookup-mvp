@@ -20,6 +20,7 @@ from .db import (
     list_purchase_items,
     list_recent_companies,
     set_purchase_status,
+    update_company_sales_profile,
 )
 from .secrets import delete_api_key, has_api_key, load_api_key, save_api_key
 from . import sales
@@ -239,6 +240,19 @@ def update_purchase_status(company_id):
     return redirect(url_for("web.company_detail", company_id=company_id))
 
 
+@bp.post("/companies/<int:company_id>/sales-profile")
+def update_sales_profile(company_id):
+    _company_or_404(company_id)
+    values = _form_values("project_name", "customer_nature")
+    try:
+        update_company_sales_profile(
+            company_id, values["project_name"], values["customer_nature"]
+        )
+    except ValueError as error:
+        return str(error), 400
+    return redirect(url_for("web.company_detail", company_id=company_id))
+
+
 @bp.post("/companies/<int:company_id>/purchase-items")
 def create_purchase_item(company_id):
     _company_or_404(company_id)
@@ -260,7 +274,7 @@ def remove_purchase_item(company_id, item_id):
 @bp.post("/companies/<int:company_id>/contacts")
 def create_company_contact(company_id):
     _company_or_404(company_id)
-    contact = _form_values("name", "contact", "needs")
+    contact = _form_values("name", "position", "contact", "needs")
     if not contact["name"]:
         return "联系人姓名不能为空", 400
     add_company_contact(company_id, contact)

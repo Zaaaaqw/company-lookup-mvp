@@ -40,6 +40,7 @@ QUERY_UPDATE_FIELDS = {
 }
 AI_RUN_UPDATE_FIELDS = {"status", "error_message"}
 PURCHASE_STATUSES = {"未采购", "已采购"}
+CUSTOMER_NATURES = {"", "甲方", "总包"}
 
 
 def _now() -> str:
@@ -125,6 +126,7 @@ def init_db() -> None:
             company_id INTEGER NOT NULL,
             name TEXT NOT NULL DEFAULT '',
             contact TEXT NOT NULL DEFAULT '',
+            position TEXT NOT NULL DEFAULT '',
             needs TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
@@ -160,6 +162,15 @@ def init_db() -> None:
         )
     if "sales_stage" not in columns:
         get_db().execute("ALTER TABLE companies ADD COLUMN sales_stage TEXT NOT NULL DEFAULT '待联系'")
+    if "project_name" not in columns:
+        get_db().execute("ALTER TABLE companies ADD COLUMN project_name TEXT NOT NULL DEFAULT ''")
+    if "customer_nature" not in columns:
+        get_db().execute("ALTER TABLE companies ADD COLUMN customer_nature TEXT NOT NULL DEFAULT ''")
+    contact_columns = {
+        row["name"] for row in get_db().execute("PRAGMA table_info(company_contacts)")
+    }
+    if "position" not in contact_columns:
+        get_db().execute("ALTER TABLE company_contacts ADD COLUMN position TEXT NOT NULL DEFAULT ''")
     get_db().executescript("""
         CREATE TABLE IF NOT EXISTS communication_records (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -199,6 +210,20 @@ def set_purchase_status(company_id: int, status: str) -> None:
     cursor = get_db().execute(
         "UPDATE companies SET purchase_status = ?, updated_at = ? WHERE id = ?",
         (status, _now(), company_id),
+    )
+    if cursor.rowcount != 1:
+        raise ValueError("企业不存在")
+    get_db().commit()
+
+
+def update_company_sales_profile(
+    company_id: int, project_name: str, customer_nature: str
+) -> None:
+    if customer_nature not in CUSTOMER_NATURES:
+        raise ValueError("客户性质无效")
+    cursor = get_db().execute(
+        "UPDATE companies SET project_name = ?, customer_nature = ?, updated_at = ? WHERE id = ?",
+        (project_name, customer_nature, _now(), company_id),
     )
     if cursor.rowcount != 1:
         raise ValueError("企业不存在")
@@ -252,12 +277,13 @@ def add_company_contact(company_id: int, contact: dict) -> int:
     now = _now()
     cursor = get_db().execute(
         """INSERT INTO company_contacts
-           (company_id, name, contact, needs, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?)""",
+           (company_id, name, contact, position, needs, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)""",
         (
             company_id,
             contact.get("name", ""),
             contact.get("contact", ""),
+            contact.get("position", ""),
             contact.get("needs", ""),
             now,
             now,
