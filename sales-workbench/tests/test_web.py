@@ -1,9 +1,13 @@
 import tempfile
 import unittest
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
+from openpyxl import load_workbook
+
 from app import create_app
+from app import sales
 from app.ai_client import AIClientError
 from app.db import (
     add_company_contact,
@@ -944,6 +948,82 @@ class WebTest(unittest.TestCase):
         self.assertEqual(contact_response.status_code, 200)
         self.assertEqual(list_purchase_items(company_id), [])
         self.assertEqual(list_company_contacts(company_id), [])
+
+    def test_export_latest_customer_status_xlsx(self):
+        company_id = upsert_company(
+            {"name": "导出目标公司", "queried_at": "2026-11-03T02:50:57+00:00"}
+        )
+        from app import db as db_module
+
+        db_module.update_company_sales_profile(company_id, "储能项目", "甲方")
+        set_purchase_status(company_id, "已采购")
+        contact_id = add_company_contact(
+            company_id,
+            {"name": "赵经理", "position": "采购经理", "contact": "00123"},
+        )
+        db_module.get_db().execute(
+            "UPDATE companies SET sales_stage='已报价' WHERE id=?", (company_id,)
+        )
+        sales.insert_communication(
+            company_id,
+            (contact_id, "赵经理", "2026-11-02T16:20", "电话", "确认报价范围", ""),
+        )
+        other_id = upsert_company({"name": "其他公司"})
+        db_module.get_db().execute(
+            "UPDATE companies SET sales_stage='待联系' WHERE id=?", (other_id,)
+        )
+        db_module.get_db().commit()
+
+        response = self.client.get("/companies/export.xlsx?q=导出&stage=已报价")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.mimetype,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        self.assertTrue(response.data.startswith(b"PK"))
+        self.assertIn("filename*=UTF-8''", response.headers["Content-Disposition"])
+        workbook = load_workbook(BytesIO(response.data))
+        sheet = workbook["客户最新状态"]
+        self.assertEqual(sheet.max_row, 2)
+        self.assertEqual(
+            [cell.value for cell in sheet[2]],
+            ["导出目标公司", "储能项目", "甲方", "采购", "确认报价范围", "采购经理", "00123", "2026-11-02"],
+        )
+
+        self.assertEqual(self.client.get("/companies/export.xlsx?stage=bad").status_code, 400)
+        self.assertEqual(
+            self.client.get(
+                "/companies/export.xlsx", headers={"Host": "attacker.invalid"}
+            ).status_code,
+            403,
+        )
+
+    def test_query_timestamps_render_as_dates_while_sales_times_keep_minutes(self):
+        company_id = upsert_company(
+            {"name": "日期显示公司", "queried_at": "2026-11-03T02:50:57+00:00"}
+        )
+        from app import db as db_module
+
+        sales.insert_communication(
+            company_id,
+            (None, "", "2026-11-02T10:30", "电话", "保留具体沟通时间", ""),
+        )
+        sales.insert_task(company_id, None, "", "2026-11-04T09:45", "保留回访时间")
+        db_module.get_db().commit()
+
+        pages = [
+            self.client.get("/").get_data(as_text=True),
+            self.client.get("/companies").get_data(as_text=True),
+            self.client.get(f"/companies/{company_id}").get_data(as_text=True),
+        ]
+
+        for html in pages:
+            self.assertIn("2026-11-03", html)
+            self.assertNotIn("2026-11-03T02:50:57+00:00", html)
+        detail = pages[2]
+        self.assertIn("2026-11-02 10:30", detail)
+        self.assertIn("2026-11-04 09:45", detail)
 
 
 if __name__ == "__main__":

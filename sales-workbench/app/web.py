@@ -1,8 +1,10 @@
+from datetime import date
+from io import BytesIO
 from pathlib import Path
 from secrets import compare_digest
 from urllib.parse import urlsplit
 
-from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, send_file, url_for
 
 from .ai_client import AIClientError, public_error_message, test_connection
 from .db import (
@@ -17,11 +19,13 @@ from .db import (
     get_query,
     list_company_contacts,
     list_companies,
+    list_latest_status_export,
     list_purchase_items,
     list_recent_companies,
     set_purchase_status,
     update_company_sales_profile,
 )
+from .exporter import build_latest_status_workbook, export_filename
 from .secrets import delete_api_key, has_api_key, load_api_key, save_api_key
 from . import sales
 
@@ -108,6 +112,22 @@ def company_list():
         total_count=total_count,
         stage=stage,
         stages=sales.STAGES,
+    )
+
+
+@bp.get("/companies/export.xlsx")
+def export_company_status():
+    search = request.args.get("q", "").strip()
+    stage = request.args.get("stage", "").strip()
+    if stage and stage not in sales.STAGES:
+        return render_template("sales_error.html", message="请选择有效跟进阶段"), 400
+    content = build_latest_status_workbook(list_latest_status_export(search, stage))
+    return send_file(
+        BytesIO(content),
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        as_attachment=True,
+        download_name=export_filename(date.today()),
+        max_age=0,
     )
 
 

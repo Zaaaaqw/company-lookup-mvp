@@ -239,7 +239,7 @@
       </form>
     </section>
 
-    <p class="source-meta">最后查询：{{ company.queried_at }}</p>
+    <p class="source-meta">最后查询：{{ company.queried_at[:10] }}</p>
   </main>
   <script src="{{ url_for('static', filename='company.js') }}" defer></script>
 </body>

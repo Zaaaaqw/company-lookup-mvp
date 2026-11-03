@@ -71,7 +71,7 @@
           <span><strong>{{ company.name }}</strong><small>{{ company.industry or '行业待补充' }}</small></span>
           <span class="company-status">{{ company.status or '状态待补充' }}</span>
           <span class="purchase-status">{{ company.purchase_status or '未采购' }}</span>
-          <span>{{ company.queried_at }}</span>
+          <span>{{ company.queried_at[:10] }}</span>
           <span aria-hidden="true">查看</span>
         </a>
         {% endfor %}
