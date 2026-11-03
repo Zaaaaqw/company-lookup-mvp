@@ -408,10 +408,10 @@ def _company_name_search_pattern(search: str) -> str:
 def _company_filter(search: str, stage: str):
     clauses, parameters = [], []
     if search:
-        clauses.append("name LIKE ? ESCAPE '\\'")
+        clauses.append("companies.name LIKE ? ESCAPE '\\'")
         parameters.append(_company_name_search_pattern(search))
     if stage:
-        clauses.append("sales_stage = ?")
+        clauses.append("companies.sales_stage = ?")
         parameters.append(stage)
     return (" WHERE " + " AND ".join(clauses) if clauses else ""), parameters
 
@@ -432,6 +432,34 @@ def list_companies(search: str = "", limit: Optional[int] = None, offset: int = 
         parameters.extend((limit, offset))
     rows = get_db().execute(query, parameters).fetchall()
     return [_company_from_row(row) for row in rows]
+
+
+def list_latest_status_export(search: str = "", stage: str = "") -> list[dict]:
+    where, parameters = _company_filter(search, stage)
+    rows = get_db().execute(
+        """SELECT companies.name AS company_name,
+            companies.project_name,
+            companies.customer_nature,
+            CASE WHEN companies.purchase_status='已采购' THEN '采购' ELSE '未采购' END
+                AS purchase_status,
+            COALESCE(latest.content, '') AS communication_content,
+            COALESCE(person.position, '') AS position,
+            COALESCE(person.contact, '') AS phone,
+            SUBSTR(COALESCE(latest.occurred_at, companies.queried_at), 1, 10) AS date
+        FROM companies
+        LEFT JOIN communication_records AS latest ON latest.id = (
+            SELECT record.id FROM communication_records AS record
+            WHERE record.company_id=companies.id
+            ORDER BY record.occurred_at DESC, record.id DESC LIMIT 1
+        )
+        LEFT JOIN company_contacts AS person
+            ON person.id=latest.contact_id AND person.company_id=companies.id
+        """
+        + where
+        + " ORDER BY companies.queried_at DESC, companies.id DESC",
+        parameters,
+    ).fetchall()
+    return [dict(row) for row in rows]
 
 
 def create_query(query: str) -> int:
